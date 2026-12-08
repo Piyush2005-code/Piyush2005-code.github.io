@@ -29,6 +29,8 @@ const featuredData = {
       description: 'Domain-Decomposed Routed Neural Operators for airfoil flow prediction; preprint published on arXiv.',
       link: 'https://arxiv.org/pdf/2608.13490',
       linkText: 'View Preprint',
+      link: 'https://doi.org/10.1016/j.ast.2026.114503',
+      linkText: 'View Publication'
     },
     // {
     //   title: 'CRARL: Certified Risk-Averse RL for Aerodynamic Shape Optimization',
