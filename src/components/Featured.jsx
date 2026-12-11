@@ -24,11 +24,9 @@ const featuredData = {
     },
     {
       title: 'DD-RNO: Neural Operators for Airfoil Flow Prediction',
-      date: '2026 · Under Review',
+      date: '2026 · Accepted at Aerospace Science & Technology, Elsevier',
       subscript: 'T.A. Mehta, P.S. Bhati, H.D. Akolekar',
       description: 'Domain-Decomposed Routed Neural Operators for airfoil flow prediction; preprint published on arXiv.',
-      link: 'https://arxiv.org/pdf/2608.13490',
-      linkText: 'View Preprint',
       link: 'https://doi.org/10.1016/j.ast.2026.114503',
       linkText: 'View Publication'
     },
