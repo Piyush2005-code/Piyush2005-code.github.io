@@ -7,7 +7,12 @@ const researchExperience = [
     advisor: 'Prof. Debraj Chakraborty',
     description:
       'Built the full training, inference, and benchmarking stack for a Mamba-Transformer object detection and tracking pipeline on NVIDIA Jetson Orin, targeting sub-30ms latency under occlusion and motion-blur conditions.',
-    link: 'https://drive.google.com/file/d/1PfK5I9B_Hqz1jJwf1qThTB5vHuKhQGz_/view?usp=sharing',
+    links: [
+      {
+        url: 'https://drive.google.com/file/d/1PfK5I9B_Hqz1jJwf1qThTB5vHuKhQGz_/view?usp=sharing',
+        text: 'View Document',
+      },
+    ],
     tags: [
       'State Space Models',
       'Computer Vision/Deep Learning',
@@ -30,9 +35,17 @@ const researchExperience = [
     advisor: 'Prof. Harshal D. Akolekar',
     description:
       'Building neural operators and RL-based optimizers for aerodynamic shape design and fluid flow prediction — problems where classical numerical solvers are too slow for iterative design exploration.',
-    link: 'https://arxiv.org/pdf/2608.13490',
-    linkText: 'Preprint Available',
-    tags: ['PINNs', 'Scientific Computing', 'CFD Surrogate Modeling', 'Deep Learning'],
+    links: [
+      {
+        url: 'https://www.sciencedirect.com/science/article/pii/S1270963826028762?via%3Dihub',
+        text: 'DD-RNO (Accepted at AST, Elsevier)',
+      },
+      {
+        url: 'https://arxiv.org/abs/2612.19232',
+        text: 'CRARL (Submitted to AST, Elsevier)',
+      },
+    ],
+    tags: ['Reinforcement Learning', 'Neural Operators', 'Scientific Computing', 'CFD Surrogate Modeling', 'Deep Learning'],
     delay: '.12s',
   },
 ];
@@ -58,11 +71,23 @@ const Research = () => {
               <div className="rc-title">{item.title}</div>
               <div className="rc-advisor">Advisor: {item.advisor}</div>
               <div className="rc-desc">{item.description}</div>
-              {item.link && (
-                <a href={item.link} target="_blank" rel="noopener noreferrer" className="rc-btn">
-                  {item.linkText || 'View Document'}
-                </a>
+
+              {item.links && item.links.length > 0 && (
+                <div className="rc-links" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  {item.links.map((linkObj) => (
+                    <a
+                      key={linkObj.url}
+                      href={linkObj.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rc-btn"
+                    >
+                      {linkObj.text || 'View Document'}
+                    </a>
+                  ))}
+                </div>
               )}
+
               <div className="rc-tags">
                 {item.tags.map((tag) => (
                   <span className="rc-tag" key={tag}>
@@ -79,3 +104,4 @@ const Research = () => {
 };
 
 export default Research;
+

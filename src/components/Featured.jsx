@@ -30,12 +30,14 @@ const featuredData = {
       link: 'https://doi.org/10.1016/j.ast.2026.114503',
       linkText: 'View Publication'
     },
-    // {
-    //   title: 'CRARL: Certified Risk-Averse RL for Aerodynamic Shape Optimization',
-    //   date: '2025 · Under Review',
-    //   subscript: 'P.S. Bhati, T.A. Mehta, H.D. Akolekar',
-    //   description: 'Certified risk-averse reinforcement learning framework for aerodynamic shape optimization with provably valid geometry constraints.',
-    // },
+    {
+      title: 'CRARL: Certified, Reliability-Aware Amortised Optimisation of Airfoil Shapes',
+      date: '2025 · Under Review',
+      subscript: 'P.S. Bhati, T.A. Mehta, H.D. Akolekar',
+      description: 'Certified risk-averse reinforcement learning framework for aerodynamic shape optimization with provably valid geometry constraints.',
+      link: 'https://arxiv.org/abs/2612.19232',
+      linkText: 'Preprint Available'
+    },
   ],
   activities: [
     {
