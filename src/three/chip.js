@@ -1,135 +1,182 @@
 import * as THREE from 'three';
-import { box, cyl, part, lerp, smooth } from './geometry';
+import { at, box, rbox, cyl, turned, tube, slab, hole, screws, part, range, lerp, smooth, V2, V3 } from './geometry';
+import { library, circuitBoard, dieFloorplan } from './materials';
+import { addLights } from './stage';
+import { soic, chipCap, group } from './board';
 
 /**
- * Skills: an accelerator package pulled apart. Each of the six skill cards owns one
+ * Skills: an accelerator module pulled apart. Each of the six skill cards owns one
  * layer (same order as the cards), and picking a card slides its layer out.
  */
 // Stack position of each card's layer, bottom (0) to top (5).
 const LEVEL = [2, 4, 1, 3, 0, 5];
+const grid = (nx, nz, sx, sz, make) => range(nx * nz, (n) => {
+  const i = n % nx;
+  const j = Math.floor(n / nx);
+  return make((i - (nx - 1) / 2) * sx, (j - (nz - 1) / 2) * sz, i, j);
+});
+const planarUv = (g, w, d) => {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i += 1) g.attributes.uv.setXY(i, p.getX(i) / w + 0.5, 0.5 - p.getZ(i) / d);
+  return g;
+};
+const plate = (w, d, c, holes = []) => {
+  const x = w / 2;
+  const y = d / 2;
+  const s = new THREE.Shape([[-x + c, -y], [x - c, -y], [x, -y + c], [x, y - c], [x - c, y], [-x + c, y], [-x, y - c], [-x, -y + c]].map(([a, b]) => V2(a, b)));
+  holes.forEach(([a, b, r]) => s.holes.push(hole(a, b, r)));
+  return s;
+};
 
-export function chipView({ scene, camera, palette, reduced }) {
-  const std = (color, metalness, roughness, extra) => new THREE.MeshStandardMaterial({
-    color, metalness, roughness, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...extra,
+const LAYERS = [
+  // Systems & OS: silicon interposer with four memory stacks
+  (M) => part('chip-memory', M, null, () => {
+    const sites = [-1.06, 1.06].flatMap((x) => [-0.62, 0.62].map((z) => [x, z]));
+    return [
+      ['silicon', [rbox(2.95, 0.04, 2.6, 0, 0, 0, 0, 0, 0, 0.008)]],
+      ['black', sites.flatMap(([x, z]) => range(8, (k) => rbox(0.6, 0.034, 0.98, x, 0.045 + k * 0.042, z, 0, 0, 0, 0.004)))],
+      ['silicon', sites.map(([x, z]) => rbox(0.6, 0.05, 0.98, x, 0.39, z, 0, 0, 0, 0.006))],
+      ['copper', sites.flatMap(([x, z]) => range(7, (k) => grid(12, 1, 0.046, 1, (a) => box(0.018, 0.009, 0.96, x + a, 0.066 + k * 0.042, z))).flat())],
+      ['gold', [...grid(44, 2, 0.064, 2.48, (x, z) => box(0.03, 0.006, 0.07, x, 0.022, z)), ...grid(14, 20, 0.07, 0.09, (x, z) => cyl(0.016, 0.016, 0.014, 8, x, 0.026, z))]],
+    ];
+  }),
+  // Programming & Algorithms: the copper interconnect, four crossing metal levels
+  (M) => part('chip-routing', M, null, () => {
+    const wires = range(4, (lvl) => {
+      const n = [30, 22, 15, 9][lvl];
+      const w = [0.018, 0.026, 0.04, 0.07][lvl];
+      return range(n, (i) => {
+        const o = ((i - (n - 1) / 2) / n) * 1.75;
+        const len = 1.35 + ((i * 7) % 5) * 0.09;
+        const shift = (((i * 5) % 7) - 3) * 0.035;
+        return lvl % 2 ? rbox(w, 0.03, len, o, lvl * 0.085, shift, 0, 0, 0, 0.004) : rbox(len, 0.03, w, shift, lvl * 0.085, o, 0, 0, 0, 0.004);
+      });
+    });
+    return [
+      ['copper', [...wires[0], ...wires[1]]], ['gold', [...wires[2], ...wires[3]]],
+      ['steel', grid(12, 12, 0.13, 0.13, (x, z, i, j) => cyl(0.009, 0.009, 0.075, 6, x, 0.04 + ((i + j) % 3) * 0.085, z))],
+    ];
+  }),
+  // Backend & Infrastructure: the package substrate on its ball grid
+  (M) => part('chip-substrate', M, null, () => [
+    ['substrate', [planarUv(slab(plate(3.6, 3.3, 0.09), 0.1, 0.008), 3.6, 3.3)]],
+    ['solder', grid(24, 22, 0.142, 0.142, (x, z) => at(new THREE.SphereGeometry(0.045, 8, 6), x, -0.035, z))],
+    ...group([
+      ...grid(17, 2, 0.19, 2.98, (x, z) => chipCap(x, z, Math.PI / 2, 1.1, 'tan')).flat(),
+      ...grid(2, 13, 3.26, 0.19, (x, z) => chipCap(x, z, 0, 1.1, 'tan')).flat(),
+    ].map(([k, g]) => [k, at(g, 0, 0.1, 0)])),
+    ['gold', [at(new THREE.CircleGeometry(0.06, 3), -1.62, 0.106, 1.46, -Math.PI / 2)]],
+    ['alu', [(() => { const s = plate(3.1, 2.76, 0.1); s.holes.push(new THREE.Path([V2(-1.45, -1.28), V2(-1.45, 1.28), V2(1.45, 1.28), V2(1.45, -1.28)])); return slab(s, 0.05, 0.008).translate(0, 0.1, 0); })()]],
+  ]),
+  // Computer Architecture: the compute die
+  (M) => part('chip-die', M, null, () => [
+    ['silicon', [rbox(1.82, 0.07, 2.02, 0, 0, 0, 0, 0, 0, 0.006)]],
+    ['die', [planarUv(at(new THREE.PlaneGeometry(1.76, 1.96), 0, 0.0365, 0, -Math.PI / 2), 1.76, 1.96)]],
+    ['gold', grid(26, 28, 0.066, 0.068, (x, z) => cyl(0.012, 0.012, 0.03, 6, x, -0.045, z))],
+  ]),
+  // Robotics & Simulation: the carrier board, its power stage and connectors
+  (M) => part('chip-carrier', M, null, () => {
+    const T = 0.08;
+    const bolts = screws(0.09, [[1.98, T, 1.78], [-1.98, T, 1.78], [1.98, T, -1.78], [-1.98, T, -1.78]]);
+    const chokes = range(8, (i) => [i < 4 ? -1.98 : 1.98, -1.16 + (i % 4) * 0.4]);
+    const top = [
+      ...chokes.flatMap(([x, z]) => [['gunmetal', rbox(0.3, 0.19, 0.3, x, 0.1, z, 0, 0, 0, 0.04)], ['dark', cyl(0.1, 0.1, 0.006, 24, x, 0.197, z)]]),
+      ...chokes.map(([x, z]) => ['black', rbox(0.2, 0.06, 0.24, x - Math.sign(x) * 0.0, 0.03, z + 0.0)]),
+      ...range(9, (i) => ['alu', turned([[0, 0.26], [0.075, 0.26], [0.09, 0.24], [0.09, 0.02], [0.08, 0]], 24, -0.86 + i * 0.215, 0, -1.84)]),
+      ['black', rbox(1.7, 0.19, 0.2, 0.55, 0.095, 1.86)],
+      ...grid(20, 2, 0.08, 0.075, (x, z) => ['gold', box(0.02, 0.2, 0.02, x + 0.55, 0.2, z + 1.86)]),
+      ['steel', rbox(0.36, 0.24, 0.42, -1.3, 0.12, 1.84, 0, 0, 0, 0.02)], ['dark', box(0.27, 0.13, 0.01, -1.3, 0.13, 2.052)],
+      ['steel', rbox(0.28, 0.1, 0.34, -0.8, 0.05, 1.88, 0, 0, 0, 0.04)], ['dark', rbox(0.2, 0.05, 0.01, -0.8, 0.05, 2.052)],
+      ...soic(-2.0, 0.75, 0, 5), ...soic(2.0, 0.75, 0, 5), ...soic(-2.0, 1.3, 0, 3),
+      ['ledGreen', rbox(0.08, 0.04, 0.05, 1.7, 0.02, 1.86)], ['ledRed', rbox(0.08, 0.04, 0.05, 1.7, 0.02, 1.74)],
+      ...range(26, (i) => chipCap(-1.6 + (i % 13) * 0.27, i < 13 ? 1.55 : -1.6, i % 2 ? 0 : Math.PI / 2, 1.0, i % 3 ? 'tan' : 'black')).flat(),
+    ].map(([k, g]) => [k, at(g, 0, T, 0)]);
+    return [
+      ['carrier', [planarUv(slab(plate(4.5, 4.2, 0.16, [[1.98, 1.78, 0.06], [-1.98, 1.78, 0.06], [1.98, -1.78, 0.06], [-1.98, -1.78, 0.06]]), T, 0.008), 4.5, 4.2)]],
+      ['gold', [...[1, -1].flatMap((x) => [1, -1].map((z) => turned([[0.06, T + 0.004], [0.15, T + 0.004], [0.155, T]], 32, x * 1.98, 0, z * 1.78))), ...range(26, (i) => rbox(0.07, 0.006, 0.22, -1.62 + i * 0.13, T + 0.002, -2.0, 0, 0, 0, 0.002))]],
+      ['steel', bolts.steel], ['dark', bolts.dark], ...group(top),
+    ];
+  }),
+  // ML Infrastructure: cold plate, heat pipes and fin stack
+  (M) => part('chip-cooler', M, null, () => {
+    const pipes = [-0.72, -0.24, 0.24, 0.72].map((z, i) => tube([
+      [-0.9, 0.05, z], [0.9, 0.05, z], [1.42, 0.08, z], [1.62, 0.32, z], [1.42, 0.56, z], [0.8, 0.58, z], [-1.3, 0.58, z],
+    ].map(([x, y, q]) => [i % 2 ? -x : x, y, q]), 0.052, 80, 14));
+    return [
+      ['copper', [rbox(2.1, 0.1, 2.1, 0, 0, 0, 0, 0, 0, 0.014), ...pipes]],
+      ['alu', [...range(38, (i) => rbox(0.012, 0.62, 2.3, -1.2 + i * 0.0649, 0.48, 0, 0, 0, 0, 0.003)), rbox(2.6, 0.02, 0.1, 0, 0.8, 1.12), rbox(2.6, 0.02, 0.1, 0, 0.8, -1.12)]],
+      ['gunmetal', [rbox(3.2, 0.05, 0.3, 0, 0.0, 1.24), rbox(3.2, 0.05, 0.3, 0, 0.0, -1.24)]],
+      ['steel', [1, -1].flatMap((x) => [1, -1].flatMap((z) => [
+        turned([[0, 0.24], [0.07, 0.24], [0.08, 0.22], [0.08, 0.17], [0.045, 0.165], [0.045, -0.16], [0, -0.16]], 24, x * 1.45, 0, z * 1.24),
+        tube(range(40, (k) => [x * 1.45 + Math.cos(k * 0.78) * 0.065, 0.03 + k * 0.0034, z * 1.24 + Math.sin(k * 0.78) * 0.065]), 0.009, 90, 5),
+      ]))],
+    ];
+  }),
+];
+
+export function chipView({ scene, camera, palette, reduced, lite }) {
+  const M = library({ lite });
+  const Physical = lite ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial;
+  Object.assign(M, {
+    silicon: new THREE.MeshStandardMaterial({ color: '#4c5260', metalness: 0.9, roughness: 0.24 }),
+    die: new Physical({ map: dieFloorplan(), metalness: 0.75, roughness: 0.34, ...(lite ? {} : { iridescence: 0.6, iridescenceIOR: 1.5, clearcoat: 0.4, clearcoatRoughness: 0.05 }) }),
+    substrate: new THREE.MeshStandardMaterial({ map: circuitBoard('substrate', { base: '#12251f', trace: '#1d3a30', density: 260, seed: 17 }), metalness: 0.2, roughness: 0.42 }),
+    carrier: new THREE.MeshStandardMaterial({ map: circuitBoard('carrier', { base: '#0f1319', trace: '#222b38', density: 230, seed: 41, label: [['<PSB/>', 0.8, 0.93]] }), metalness: 0.25, roughness: 0.42 }),
   });
-  const M = {
-    board: std('#14284f', 0.35, 0.5), dark: std('#121a29', 0.5, 0.5), carbon: std('#2b3a55', 0.55, 0.4),
-    brass: std('#d3a24c', 0.9, 0.3), alloy: std('#b9c5d6', 0.85, 0.3),
-    die: std('#1d3f86', 0.5, 0.25, { emissive: palette.glow, emissiveIntensity: 0.12 }),
-    signal: std(palette.signal, 0.2, 0.4),
-  };
-  const lines = LEVEL.map(() => new THREE.LineBasicMaterial({ color: palette.line, transparent: true, opacity: 0.5 }));
-  const grid = (nx, nz, sx, sz, make) => {
-    const out = [];
-    for (let i = 0; i < nx; i += 1) for (let j = 0; j < nz; j += 1) out.push(make((i - (nx - 1) / 2) * sx, (j - (nz - 1) / 2) * sz, i, j));
-    return out;
-  };
-
-  const layers = [];
-
-  // 0 · Systems & OS: interposer with memory stacks on both sides
-  const hbm = [];
-  [-1.02, 1.02].forEach((x) => [-0.62, 0.62].forEach((z) => {
-    for (let k = 0; k < 5; k += 1) hbm.push(box(0.5, 0.05, 0.9, x, 0.07 + k * 0.062, z));
-  }));
-  layers[0] = part([[M.carbon, [box(2.9, 0.05, 2.6)]], [M.dark, hbm], [M.brass, grid(26, 2, 0.1, 2.5, (x, z) => box(0.04, 0.02, 0.06, x, 0.035, z)), false]], lines[0]);
-
-  // 1 · Programming & Algorithms: metal routing, two crossing directions
-  const routes = [
-    ...grid(1, 15, 1, 0.12, (x, z, i, j) => box(1.5 + (j % 3) * 0.28, 0.03, 0.035, 0, 0.0, z)),
-    ...grid(15, 1, 0.12, 1, (x, z, i) => box(0.035, 0.03, 1.5 + (i % 4) * 0.2, x, 0.09, 0)),
-  ];
-  layers[1] = part([[M.brass, routes], [M.alloy, grid(8, 8, 0.2, 0.2, (x, z) => box(0.03, 0.08, 0.03, x, 0.045, z)), false]], lines[1]);
-
-  // 2 · Backend & Infrastructure: package substrate on its ball grid
-  layers[2] = part([
-    [M.board, [box(3.5, 0.09, 3.2)]],
-    [M.alloy, grid(15, 14, 0.22, 0.22, (x, z) => cyl(0.05, 0.035, 0.07, 8, x, -0.08, z)), false],
-    [M.dark, grid(9, 2, 0.36, 2.88, (x, z) => box(0.16, 0.06, 0.09, x, 0.07, z))],
-  ], lines[2]);
-
-  // 3 · Computer Architecture: the compute die and its cores
-  layers[3] = part([
-    [M.dark, [box(1.7, 0.06, 1.9)]],
-    [M.die, grid(6, 7, 0.26, 0.25, (x, z) => box(0.21, 0.05, 0.2, x, 0.055, z))],
-    [M.signal, [box(1.5, 0.05, 0.04, 0, 0.055, 0.915), box(1.5, 0.05, 0.04, 0, 0.055, -0.915)], false],
-  ], lines[3]);
-
-  // 4 · Robotics & Simulation: carrier board with connectors and mounts
-  layers[4] = part([
-    [M.board, [box(4.3, 0.07, 3.9)]],
-    [M.dark, [box(0.3, 0.26, 1.1, -1.98, 0.16, -0.9), box(0.3, 0.26, 1.1, -1.98, 0.16, 0.7), box(1.4, 0.2, 0.22, 0.8, 0.13, 1.8), ...grid(5, 1, 0.3, 1, (x) => cyl(0.1, 0.1, 0.2, 16, x - 0.95, 0.13, -1.76))]],
-    [M.brass, [...[-1, 1].flatMap((x) => [-1, 1].map((z) => cyl(0.1, 0.1, 0.09, 18, x * 1.95, 0.0, z * 1.76))), ...grid(12, 1, 0.1, 1, (x) => box(0.03, 0.14, 0.03, x + 0.8, 0.25, 1.8))], false],
-    [M.signal, [box(0.16, 0.08, 0.1, 1.95, 0.07, 0.5), box(0.16, 0.08, 0.1, 1.95, 0.07, 0.3)]],
-  ], lines[4]);
-
-  // 5 · ML Infrastructure: lid and heatsink
-  layers[5] = part([
-    [M.alloy, [box(2.7, 0.07, 2.4)]],
-    [M.carbon, grid(17, 1, 0.155, 1, (x) => box(0.028, 0.5, 2.3, x, 0.28, 0))],
-    [M.brass, [-0.7, 0, 0.7].map((z) => cyl(0.055, 0.055, 2.9, 14, 0, 0.3, z, 0, 0, Math.PI / 2)), false],
-  ], lines[5]);
 
   const stack = new THREE.Group();
-  layers.forEach((l, i) => { l.userData.index = i; stack.add(l); });
-  // Guide rods through the corners, the way exploded drawings show how things line up.
-  const rods = new THREE.BufferGeometry();
-  rods.setAttribute('position', new THREE.Float32BufferAttribute(
-    [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [x * 1.3, -2.6, z * 1.15, x * 1.3, 2.9, z * 1.15])), 3));
-  const rodLines = new THREE.LineSegments(rods, new THREE.LineDashedMaterial({ color: palette.line, transparent: true, opacity: 0.28, dashSize: 0.09, gapSize: 0.07 }));
+  const layers = LAYERS.map((make, i) => {
+    const layer = make(M);
+    layer.userData.index = i;
+    stack.add(layer);
+    return layer;
+  });
+  // A thin light under the selected layer, in place of an outline
+  const halo = new THREE.PointLight(palette.glow, 0, 4, 1.6);
+  stack.add(halo);
+  const rods = new THREE.BufferGeometry().setFromPoints([-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [V3(x * 1.98, -2.3, z * 1.78), V3(x * 1.45, 2.5, z * 1.24)])));
+  const rodLines = new THREE.LineSegments(rods, new THREE.LineDashedMaterial({ color: palette.line, transparent: true, opacity: 0.2, dashSize: 0.09, gapSize: 0.07 }));
   rodLines.computeLineDistances();
   stack.add(rodLines);
   scene.add(stack);
+  const lights = addLights(scene, palette, { lite, reach: 3.8 });
 
-  const key = new THREE.DirectionalLight('#ffffff', 2.4);
-  key.position.set(3, 7, 5);
-  const rim = new THREE.DirectionalLight(palette.glow, 3);
-  rim.position.set(-6, 1, -4);
-  scene.add(key, rim);
-
-  const signal = palette.signal.clone();
   const slide = layers.map(() => 0);
   const ray = new THREE.Raycaster();
   let active = -1;
   let open = reduced ? 1 : 0;
-  let target = reduced ? 1 : 0;
+  let target = open;
   let turn = 0;
 
   return {
     resize(w, h) {
       camera.fov = 28;
-      const fit = Math.max(1.08, 1.04 / (w / h));
-      camera.position.set(7.4 * fit, 6.2 * fit, 9.6 * fit);
+      const fit = Math.max(1.0, 0.98 / (w / h));
+      camera.position.set(7.0 * fit, 5.6 * fit, 9.4 * fit);
       camera.lookAt(0, -0.1, 0);
     },
     setOpen(v) { target = v ? 1 : 0; },
     setActive(i) { active = i; if (reduced) slide.forEach((_, k) => { slide[k] = k === i ? 1 : 0; }); },
     pick(p) {
-      ray.setFromCamera(new THREE.Vector2(p.x, p.y), camera);
+      ray.setFromCamera(V2(p.x, p.y), camera);
       const found = ray.intersectObjects(layers.map((l) => l.children[0]), false)[0];
       return found ? found.object.parent.userData.index : -1;
     },
     update(time, dt, pointer) {
-      if (!reduced) open = lerp(open, target, 1 - Math.exp(-dt * 2.4));
+      if (!reduced) open = lerp(open, target, 1 - Math.exp(-dt * 2.2));
       layers.forEach((layer, i) => {
-        slide[i] = reduced ? slide[i] : lerp(slide[i], active === i ? 1 : 0, 1 - Math.exp(-dt * 7));
+        slide[i] = reduced ? slide[i] : lerp(slide[i], active === i ? 1 : 0, 1 - Math.exp(-dt * 6));
         const level = LEVEL[i];
-        const packed = [-0.5, -0.34, -0.2, 0.0, 0.1, 0.28][level];
-        const spread = (level - 2.5) * 0.86 - 0.1;
-        layer.position.y = lerp(packed, spread, smooth(0, 1, open));
-        layer.position.x = slide[i] * 0.55;
-        layer.position.z = slide[i] * 0.75;
-        lines[i].color.copy(palette.line).lerp(signal, slide[i]);
-        lines[i].opacity = 0.42 + slide[i] * 0.55;
+        const packed = [-0.5, -0.3, -0.17, -0.08, 0.02, 0.36][level];
+        const spread = [-2.25, -1.5, -0.86, -0.02, 0.5, 1.4][level];
+        layer.position.set(slide[i] * 0.6, lerp(packed, spread, smooth(0, 1, open)) + slide[i] * 0.06, slide[i] * 0.8);
       });
-      turn = lerp(turn, pointer.inside ? pointer.x * 0.22 : 0, 1 - Math.exp(-dt * 3));
-      stack.rotation.y = turn;
+      const lit = slide.reduce((best, s, i) => (s > slide[best] ? i : best), 0);
+      halo.intensity = slide[lit] * 14;
+      halo.position.copy(layers[lit].position).add(V3(0.9, 0.75, 1.3));
+      turn = lerp(turn, pointer.inside ? pointer.x * 0.25 : 0, 1 - Math.exp(-dt * 3));
+      stack.rotation.y = turn + (reduced ? 0 : Math.sin(time * 0.25) * 0.08);
     },
-    setPalette(p) {
-      palette = p;
-      M.die.emissive.copy(p.glow);
-      rim.color.copy(p.glow);
-      rodLines.material.color.copy(p.line);
-    },
+    setPalette(p) { lights(p); halo.color.copy(p.glow); rodLines.material.color.copy(p.line); },
   };
 }

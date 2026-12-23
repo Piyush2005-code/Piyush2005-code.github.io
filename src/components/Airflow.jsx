@@ -39,7 +39,7 @@ const Airflow = () => {
       const css = getComputedStyle(document.body);
       const slow = hexToRgb(css.getPropertyValue('--blue'), [30, 58, 138]);
       const mid = hexToRgb(css.getPropertyValue('--cyan'), [147, 197, 253]);
-      const fast = hexToRgb(css.getPropertyValue('--signal'), [244, 89, 75]);
+      const fast = hexToRgb(css.getPropertyValue('--flow-peak'), [214, 72, 62]);
       const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
       // Eight speed bands: slow air is deep blue, free stream is ice, the suction peak is signal red.
       bins = Array.from({ length: 8 }, (_, i) => {
@@ -114,7 +114,7 @@ const Airflow = () => {
       ctx.fillStyle = '#000';
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = 'rgba(16, 30, 60, 0.9)';
+      ctx.fillStyle = 'rgba(38, 47, 64, 0.95)';
       ctx.fill();
       ctx.strokeStyle = bins[4];
       ctx.lineWidth = 1.6;

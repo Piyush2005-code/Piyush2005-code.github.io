@@ -1,5 +1,19 @@
 import React from 'react';
+import Stage3D from './Stage3D';
 import { PROJECTS } from '../data/projects';
+
+const loadWing = () => import('../three/wing').then((m) => m.wingView);
+
+// The flaps run out when the wing comes into view, and back in on a click.
+const onWingReady = (view, stage, canvas) => {
+  const io = new IntersectionObserver(([entry]) => view.setOpen(entry.isIntersecting), { threshold: 0.7 });
+  io.observe(canvas);
+  canvas.addEventListener('click', stage.press);
+  return () => {
+    io.disconnect();
+    canvas.removeEventListener('click', stage.press);
+  };
+};
 
 const ArrowIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -11,9 +25,12 @@ const ArrowIcon = () => (
 const Projects = () => (
   <section id="projects">
     <div className="section-max">
+      <div className="head-scene">
       <div className="section-head reveal">
         <div className="section-label">Featured Work</div>
         <h2 className="section-title">Projects</h2>
+      </div>
+      <Stage3D load={loadWing} onReady={onWingReady} lazy />
       </div>
 
       <div className="proj-filter-bar reveal" id="proj-filter-bar">

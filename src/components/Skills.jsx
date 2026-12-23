@@ -55,7 +55,7 @@ const Skills = () => {
       </div>
 
       <div className="skills-grid" ref={gridRef}>
-        <Stage3D className="chip-stage" load={loadChip} onReady={onChipReady} idle />
+        <Stage3D className="chip-stage" load={loadChip} onReady={onChipReady} lazy />
         {/* 1. Core CS — first, most prominent */}
         <div className="skill-card reveal">
           <div className="skill-icon">

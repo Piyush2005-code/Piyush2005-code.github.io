@@ -104,7 +104,7 @@ const Contact = () => {
 
         <div className="reveal" style={{ transitionDelay: ".12s" }}>
           <div className="contact-cta-box">
-            <Stage3D className="landing-stage" load={loadLanding} onReady={onLandingReady} idle />
+            <Stage3D className="landing-stage" load={loadLanding} onReady={onLandingReady} lazy />
             <div className="contact-cta-title">Ready to Collaborate?</div>
             <p className="contact-cta-desc">Whether it's a research project, internship opportunity, or just a tech
               discussion — I'd love to hear from you.</p>
