@@ -1,50 +1,7 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import GithubChart from './GithubChart';
-import Stage3D from './Stage3D';
-
-const loadChip = () => import('../three/chip').then((m) => m.chipView);
 
 const Skills = () => {
-  const gridRef = useRef(null);
-
-  // Card n and chip layer n are the same thing seen twice, so each highlights the other.
-  const onChipReady = (view, stage, canvas) => {
-    const grid = gridRef.current;
-    const cards = [...grid.querySelectorAll('.skill-card')];
-    const select = (index) => {
-      cards.forEach((card, i) => card.classList.toggle('is-linked', i === index));
-      view.setActive(index);
-      stage.redraw();
-    };
-    const fromCard = (e) => {
-      if (canvas.parentElement.contains(e.target)) return;
-      select(cards.indexOf(e.target.closest('.skill-card')));
-    };
-    const fromChip = (e) => {
-      const r = canvas.getBoundingClientRect();
-      const index = view.pick({
-        x: ((e.clientX - r.left) / r.width) * 2 - 1,
-        y: -(((e.clientY - r.top) / r.height) * 2 - 1),
-      });
-      canvas.style.cursor = index < 0 ? '' : 'pointer';
-      select(index);
-    };
-    const clear = () => select(-1);
-    const io = new IntersectionObserver(([entry]) => view.setOpen(entry.isIntersecting), { threshold: 0.35 });
-    io.observe(canvas);
-    grid.addEventListener('pointerover', fromCard);
-    grid.addEventListener('pointerleave', clear);
-    canvas.addEventListener('pointermove', fromChip);
-    canvas.addEventListener('pointerdown', fromChip);
-    return () => {
-      io.disconnect();
-      grid.removeEventListener('pointerover', fromCard);
-      grid.removeEventListener('pointerleave', clear);
-      canvas.removeEventListener('pointermove', fromChip);
-      canvas.removeEventListener('pointerdown', fromChip);
-    };
-  };
-
   return (
     <>
       <section id="skills">
@@ -54,8 +11,7 @@ const Skills = () => {
         <h2 className="section-title">Skills & <span className="grad">Technologies</span></h2>
       </div>
 
-      <div className="skills-grid" ref={gridRef}>
-        <Stage3D className="chip-stage" load={loadChip} onReady={onChipReady} lazy />
+      <div className="skills-grid">
         {/* 1. Core CS — first, most prominent */}
         <div className="skill-card reveal">
           <div className="skill-icon">
@@ -64,7 +20,7 @@ const Skills = () => {
               <path d="M8 21h8M12 17v4" />
             </svg>
           </div>
-          <h3 className="skill-title">Systems & OS</h3>
+          <div className="skill-title">Systems & OS</div>
           <div className="skill-pills">
             <span className="skill-pill">C / C++</span><span className="skill-pill">Operating Systems</span><span
               className="skill-pill">Memory Management</span><span className="skill-pill">Scheduling</span><span
@@ -80,7 +36,7 @@ const Skills = () => {
               <polyline points="8 6 2 12 8 18" />
             </svg>
           </div>
-          <h3 className="skill-title">Programming & Algorithms</h3>
+          <div className="skill-title">Programming & Algorithms</div>
           <div className="skill-pills">
             <span className="skill-pill">Data Structures</span><span className="skill-pill">Algorithm Design</span><span
               className="skill-pill">Python</span><span className="skill-pill">TypeScript</span><span
@@ -95,7 +51,7 @@ const Skills = () => {
               <path d="M5 12H19M12 5l7 7-7 7" />
             </svg>
           </div>
-          <h3 className="skill-title">Backend & Infrastructure</h3>
+          <div className="skill-title">Backend & Infrastructure</div>
           <div className="skill-pills">
             <span className="skill-pill">Docker</span><span className="skill-pill">Kubernetes</span><span
               className="skill-pill">FastAPI</span><span className="skill-pill">PostgreSQL</span><span
@@ -111,7 +67,7 @@ const Skills = () => {
               <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83" />
             </svg>
           </div>
-          <h3 className="skill-title">Computer Architecture</h3>
+          <div className="skill-title">Computer Architecture</div>
           <div className="skill-pills">
             <span className="skill-pill">NVIDIA Hopper</span><span className="skill-pill">NEON SIMD</span><span
               className="skill-pill">Memory Hierarchy</span><span className="skill-pill">Kernel Fusion</span><span
@@ -127,7 +83,7 @@ const Skills = () => {
               <path d="M8 12h8M12 8v8" />
             </svg>
           </div>
-          <h3 className="skill-title">Robotics & Simulation</h3>
+          <div className="skill-title">Robotics & Simulation</div>
           <div className="skill-pills">
             <span className="skill-pill">Multi-rotor Dynamics</span><span className="skill-pill">CFD Simulations</span><span
               className="skill-pill">CAD Modeling</span><span className="skill-pill">ANSYS Fluent</span><span
@@ -142,7 +98,7 @@ const Skills = () => {
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
             </svg>
           </div>
-          <h3 className="skill-title">ML Infrastructure</h3>
+          <div className="skill-title">ML Infrastructure</div>
           <div className="skill-pills">
             <span className="skill-pill">ONNX Runtime</span><span className="skill-pill">vLLM</span><span
               className="skill-pill">PyTorch / CUDA</span><span className="skill-pill">RAG Pipelines</span><span

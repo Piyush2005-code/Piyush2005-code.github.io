@@ -16,7 +16,6 @@ import FloatingTermLauncher from './components/FloatingTermLauncher';
 import ShortcutsOverlay from './components/ShortcutsOverlay';
 import { initPortfolioScripts } from './scripts.js';
 import './index.css';
-import './redesign.css';
 
 function App() {
   useEffect(() => {
@@ -26,6 +25,7 @@ function App() {
 
   return (
     <div className="app-container">
+      <div className="bg-depth-layer" aria-hidden="true" />
       <div id="scroll-progress" aria-hidden="true" />
       <Navbar />
       <Hero />

@@ -1,31 +1,17 @@
 import React from 'react';
-import Stage3D from './Stage3D';
-
-const loadDrone = () => import('../three/drone').then((m) => m.heroView);
-
-const onDroneReady = (view, stage, canvas) => {
-  const hero = canvas.closest('#hero');
-  const onScroll = () => {
-    view.setScroll(window.scrollY / hero.offsetHeight);
-    stage.redraw();
-  };
-  const onClick = (e) => {
-    if (!e.target.closest('a, button')) stage.press(e);
-  };
-  onScroll();
-  window.addEventListener('scroll', onScroll, { passive: true });
-  hero.addEventListener('click', onClick);
-  return () => {
-    window.removeEventListener('scroll', onScroll);
-    hero.removeEventListener('click', onClick);
-  };
-};
 
 const Hero = () => {
   return (
     <>
       <section id="hero">
-    <Stage3D className="hero-stage" load={loadDrone} onReady={onDroneReady} />
+    <div className="hero-scanlines"></div>
+    <div className="hero-video-wrap">
+      <video autoPlay loop muted playsInline>
+        <source src="videos/quadcopter-demo.mp4" type="video/mp4" />
+      </video>
+    </div>
+    <div className="hero-orb-1"></div>
+    <div className="hero-orb-2"></div>
 
     <div className="hero-content">
       <div className="hero-tag">Computer Scientist &nbsp;·&nbsp; IIT Jodhpur &nbsp;·&nbsp; CSE</div>
