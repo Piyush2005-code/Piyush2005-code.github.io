@@ -1,4 +1,5 @@
 import React from 'react';
+import Airflow from './Airflow';
 
 const researchExperience = [
   {
@@ -53,13 +54,16 @@ const researchExperience = [
 const Research = () => {
   return (
     <section id="research">
-      <div className="section-max">
-        <div className="section-head reveal">
+      <div className="research-tunnel">
+        <Airflow />
+        <div className="section-max section-head reveal">
           <div className="section-label">Academic Work</div>
           <h2 className="section-title">
             Research <span className="grad">Experience</span>
           </h2>
         </div>
+      </div>
+      <div className="section-max">
         <div className="research-grid">
           {researchExperience.map((item) => (
             <div
@@ -67,9 +71,12 @@ const Research = () => {
               key={`${item.institution}-${item.title}`}
               style={item.delay ? { transitionDelay: item.delay } : undefined}
             >
-              <div className="rc-inst">{item.institution}</div>
-              <div className="rc-title">{item.title}</div>
-              <div className="rc-advisor">Advisor: {item.advisor}</div>
+              <div className="rc-head">
+                <div className="rc-inst">{item.institution}</div>
+                <h3 className="rc-title">{item.title}</h3>
+                <div className="rc-advisor">Advisor: {item.advisor}</div>
+              </div>
+              <div className="rc-main">
               <div className="rc-desc">{item.description}</div>
 
               {item.links && item.links.length > 0 && (
@@ -94,6 +101,7 @@ const Research = () => {
                     {tag}
                   </span>
                 ))}
+              </div>
               </div>
             </div>
           ))}

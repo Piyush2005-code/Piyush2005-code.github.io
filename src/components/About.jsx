@@ -15,7 +15,7 @@ const About = () => {
                 <span className="portrait-corner bl"></span>
                 <span className="portrait-corner br"></span>
                 <span className="portrait-frame">
-                  <img src="/Portrait.png" alt="Piyush Singh Bhati"
+                  <img src="/Portrait.webp" alt="Piyush Singh Bhati"
                     onError={(e) => { e.target.style.minHeight='400px'; e.target.style.background='var(--card2)'; }} />
                   <span className="portrait-chip">
                     <span className="portrait-chip-tag">// Computer Science & Systems</span>

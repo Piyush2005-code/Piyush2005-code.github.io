@@ -64,7 +64,7 @@ export function initPortfolioScripts() {
     handleScroll();
 
     // ── ACTIVE NAV SECTION ──
-    const sectionIds = ['about', 'research', 'projects', 'skills', 'contact'];
+    const sectionIds = ['about', 'featured', 'research', 'projects', 'skills', 'contact'];
     const navSectionLinks = document.querySelectorAll('.nav-links a[href^="#"], .nav-mobile a[href^="#"]');
     const sectionObserver = new IntersectionObserver(entries => {
       entries.forEach(entry => {
@@ -75,7 +75,7 @@ export function initPortfolioScripts() {
           });
         }
       });
-    }, { threshold: 0.25, rootMargin: '-80px 0px -55% 0px' });
+    }, { rootMargin: '-45% 0px -55% 0px' });
     sectionIds.forEach(id => {
       const el = document.getElementById(id);
       if (el) sectionObserver.observe(el);
@@ -89,6 +89,7 @@ export function initPortfolioScripts() {
         if (!btn) return;
         const filter = btn.dataset.filter;
         projFilterBar.querySelectorAll('.proj-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelector('.proj-grid')?.classList.toggle('is-filtered', filter !== 'all');
         document.querySelectorAll('.proj-card[data-category]').forEach(card => {
           const cats = card.dataset.category.split(' ');
           card.style.display = (filter === 'all' || cats.includes(filter)) ? '' : 'none';
@@ -159,8 +160,13 @@ export function initPortfolioScripts() {
     // ── HAMBURGER ──
     const hamburger = document.getElementById('hamburger');
     const navMobile = document.getElementById('nav-mobile');
-    hamburger.addEventListener('click', () => navMobile.classList.toggle('open'));
-    function closeMobile() { navMobile.classList.remove('open') }
+    hamburger.addEventListener('click', () => {
+      hamburger.setAttribute('aria-expanded', String(navMobile.classList.toggle('open')));
+    });
+    function closeMobile() {
+      navMobile.classList.remove('open');
+      hamburger.setAttribute('aria-expanded', 'false');
+    }
 
     // ── SCROLL REVEAL ──
     const observer = new IntersectionObserver(entries => {
@@ -173,10 +179,28 @@ export function initPortfolioScripts() {
     // ── SMOOTH ANCHOR ──
     document.querySelectorAll('a[href^="#"]').forEach(a => {
       a.addEventListener('click', e => {
-        const t = document.querySelector(a.getAttribute('href'));
+        const id = a.getAttribute('href').slice(1);
+        if (!id) return;
+        const t = document.getElementById(id);
         if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
       });
     });
+
+    // ── TIMELINE TRACE ── fills each rail as far as the visitor has read
+    const rails = document.querySelectorAll('.ft-timeline');
+    function traceRails() {
+      const mark = window.innerHeight * 0.62;
+      rails.forEach(rail => {
+        const r = rail.getBoundingClientRect();
+        const done = Math.min(1, Math.max(0, (mark - r.top) / r.height));
+        rail.style.setProperty('--trace', done.toFixed(3));
+        rail.querySelectorAll('.ft-item').forEach(item => {
+          item.classList.toggle('is-passed', item.getBoundingClientRect().top + 12 < mark);
+        });
+      });
+    }
+    window.addEventListener('scroll', traceRails, { passive: true });
+    traceRails();
 
     // ── ABOUT FLASHCARD ──
     const aboutFlashcard = document.getElementById('about-flashcard');

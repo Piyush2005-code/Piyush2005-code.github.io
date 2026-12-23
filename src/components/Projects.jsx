@@ -31,7 +31,14 @@ const Projects = () => (
             className="proj-card reveal"
             data-category={project.category}
             style={{ transitionDelay: `${(index % 4) * 0.06}s` }}
+            role="button"
+            tabIndex={0}
             onClick={() => window.openModal(index)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              e.preventDefault();
+              window.openModal(index);
+            }}
           >
             <div className="proj-card-img">
               <img

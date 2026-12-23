@@ -23,7 +23,7 @@ export const PROJECTS = [
     meta: '2026–Ongoing · Systems Software / Desktop Engineering',
     title: 'Lumina — Agentic IDE & AI Runtime',
     summary: 'Local-first agentic IDE with a modular TypeScript orchestration runtime. MCP handles agent-to-tool execution; A2A handles agent-to-agent delegation; Lumina\'s runtime orchestrates both.',
-    imgs: ['/lumina-logo.png'],
+    imgs: ['/lumina-logo.webp'],
     desc: 'Lumina is a cross-platform, local-first agentic IDE built around a modular TypeScript/Node.js orchestration runtime, Electron + React desktop interface, and an interoperable MCP/A2A agent architecture. The core design separates the chat layer, agent runtime, model providers, tool execution, persistence, scheduling, and observability so that models and tools can be added or replaced without rewriting the system. MCP handles every agent-to-tool boundary; A2A handles agent-to-agent delegation; the Lumina Agent Runtime sits above both as the orchestration layer.',
     ach: [
       'Designed a provider-agnostic inference contract routing requests across Groq, Gemini, and local LLMs — schedulable by capability, latency, cost, and historical telemetry',
