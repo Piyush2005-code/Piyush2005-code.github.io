@@ -145,11 +145,11 @@ export const softDot = () => paint('dot', 64, 64, (g) => {
 });
 
 /** Shared material library. `lite` (phones) skips the extra clear-coat layer. */
-export function library({ lite, planes = [] } = {}) {
+export function library({ lite } = {}) {
   const m = (color, metalness, roughness, extra = {}) => {
     const { clearcoat, iridescence, clearcoatRoughness, iridescenceIOR, ...rest } = extra;
     const fancy = !lite && (clearcoat || iridescence);
-    const options = { color, metalness, roughness, clippingPlanes: planes, ...rest };
+    const options = { color, metalness, roughness, ...rest };
     return fancy
       ? new THREE.MeshPhysicalMaterial({ ...options, clearcoat: clearcoat || 0, clearcoatRoughness: clearcoatRoughness ?? 0.15, iridescence: iridescence || 0, iridescenceIOR: iridescenceIOR || 1.6 })
       : new THREE.MeshStandardMaterial(options);
@@ -160,7 +160,7 @@ export function library({ lite, planes = [] } = {}) {
     nylon: m('#202226', 0.05, 0.56),
     black: m('#0f1012', 0.1, 0.42),
     rubber: m('#0b0b0c', 0, 0.9),
-    canopy: m('#8c0f0c', 0.0, 0.5, { clearcoat: 0.45, clearcoatRoughness: 0.3, side: THREE.DoubleSide }),
+    canopy: m('#8c0f0c', 0.0, 0.5, { clearcoat: 0.45, clearcoatRoughness: 0.3 }),
     orange: m('#d1431f', 0, 0.5),
     steel: m('#b8bcc4', 1, 0.28),
     dark: m('#050506', 0.2, 0.7),

@@ -1,50 +1,7 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import GithubChart from './GithubChart';
-import Stage3D from './Stage3D';
-
-const loadChip = () => import('../three/chip').then((m) => m.chipView);
 
 const Skills = () => {
-  const gridRef = useRef(null);
-
-  // Card n and chip layer n are the same thing seen twice, so each highlights the other.
-  const onChipReady = (view, stage, canvas) => {
-    const grid = gridRef.current;
-    const cards = [...grid.querySelectorAll('.skill-card')];
-    const select = (index) => {
-      cards.forEach((card, i) => card.classList.toggle('is-linked', i === index));
-      view.setActive(index);
-      stage.redraw();
-    };
-    const fromCard = (e) => {
-      if (canvas.parentElement.contains(e.target)) return;
-      select(cards.indexOf(e.target.closest('.skill-card')));
-    };
-    const fromChip = (e) => {
-      const r = canvas.getBoundingClientRect();
-      const index = view.pick({
-        x: ((e.clientX - r.left) / r.width) * 2 - 1,
-        y: -(((e.clientY - r.top) / r.height) * 2 - 1),
-      });
-      canvas.style.cursor = index < 0 ? '' : 'pointer';
-      select(index);
-    };
-    const clear = () => select(-1);
-    const io = new IntersectionObserver(([entry]) => view.setOpen(entry.isIntersecting), { threshold: 0.35 });
-    io.observe(canvas);
-    grid.addEventListener('pointerover', fromCard);
-    grid.addEventListener('pointerleave', clear);
-    canvas.addEventListener('pointermove', fromChip);
-    canvas.addEventListener('pointerdown', fromChip);
-    return () => {
-      io.disconnect();
-      grid.removeEventListener('pointerover', fromCard);
-      grid.removeEventListener('pointerleave', clear);
-      canvas.removeEventListener('pointermove', fromChip);
-      canvas.removeEventListener('pointerdown', fromChip);
-    };
-  };
-
   return (
     <>
       <section id="skills">
@@ -54,8 +11,8 @@ const Skills = () => {
         <h2 className="section-title">Skills & <span className="grad">Technologies</span></h2>
       </div>
 
-      <div className="skills-grid" ref={gridRef}>
-        <Stage3D className="chip-stage" load={loadChip} onReady={onChipReady} lazy />
+      <div className="skills-grid">
+        <div className="chip-stage" data-slot="chip" />
         {/* 1. Core CS — first, most prominent */}
         <div className="skill-card reveal">
           <div className="skill-icon">

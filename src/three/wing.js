@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { at, rbox, cyl, turned, tube, screws, loft, airfoil, blades, part, range, lerp, smooth, V3, TAU } from './geometry';
+import { at, rbox, cyl, turned, tube, screws, loft, airfoil, blades, part, setGrain, range, lerp, smooth, V3, TAU } from './geometry';
 import { library } from './materials';
-import { addLights } from './stage';
 
 /**
  * The high-lift STOL wing from the Inter IIT project, rebuilt from wing-drawing.png,
@@ -94,19 +93,18 @@ const rotor = (M) => part('wing-rotor', M, null, () => {
   ];
 });
 
-export function wingView({ scene, camera, palette, reduced, lite }) {
+export function wingModel({ palette, lite }) {
+  setGrain(0.3);
   const M = library({ lite });
   const paint = (color, roughness) => {
     const m = M.shell.clone();
     m.color.set(color);
     m.roughness = roughness;
     m.metalness = 0.3;
-    m.side = THREE.DoubleSide;
     return m;
   };
   M.skin = paint('#7b8088', 0.44);
   M.skin2 = paint('#a9adb4', 0.4);
-  const lights = addLights(scene, palette, { lite, reach: 2.2, height: 6 });
 
   const wing = new THREE.Group();
   wing.add(mainWing(M), slat(M));
@@ -117,6 +115,7 @@ export function wingView({ scene, camera, palette, reduced, lite }) {
     return { pivot, span, stage };
   }));
   const rotors = [];
+  const nacelles = [];
   const pods = [[0.3, true], [0.76, true], [1.28, false], [1.7, false], [2.14, false], [2.58, false]];
   pods.forEach(([x, over], i) => {
     const pod = nacelle(M, over);
@@ -125,6 +124,7 @@ export function wingView({ scene, camera, palette, reduced, lite }) {
     r.position.z = -0.02;
     pod.add(r);
     wing.add(pod);
+    nacelles.push({ pod, over });
     rotors.push({ r, dir: i % 2 ? 1 : -1, phase: i * 0.4 });
   });
 
@@ -143,7 +143,7 @@ export function wingView({ scene, camera, palette, reduced, lite }) {
       const mat = new THREE.ShaderMaterial({
         uniforms: { uColor: { value: palette.line.clone() }, uTime: { value: 0 }, uOn: { value: 1 } },
         vertexShader: 'attribute float aT; varying float vT; void main() { vT = aT; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying float vT; uniform vec3 uColor; uniform float uTime; uniform float uOn; void main() { float w = 0.55 + 0.45 * sin(vT * 26.0 - uTime * 9.0); gl_FragColor = vec4(uColor, (1.0 - vT) * (1.0 - vT) * w * 0.42 * uOn); }',
+        fragmentShader: 'varying float vT; uniform vec3 uColor; uniform float uTime; uniform float uOn; void main() { float w = 0.55 + 0.45 * sin(vT * 26.0 - uTime * 9.0); gl_FragColor = vec4(uColor, (1.0 - vT) * (1.0 - vT) * w * 0.42 * uOn);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       });
       const l = new THREE.Line(g, mat);
@@ -154,42 +154,34 @@ export function wingView({ scene, camera, palette, reduced, lite }) {
   });
 
   wing.position.set(-1.5, 0.05, -0.3);
-  const rig = new THREE.Group();
-  rig.add(wing);
-  scene.add(rig);
+  const root = new THREE.Group();
+  root.scale.setScalar(2.3);
+  root.add(wing);
 
-  let deployed = false;
-  let ease = reduced ? 1 : 0;
   let spin = 0;
-  const lean = { x: 0, y: 0 };
   return {
-    resize(w, h) {
-      camera.fov = 24;
-      const far = 0.88 * Math.max(1, 1.75 / (w / h));
-      camera.position.set(4.5 * far, 1.85 * far, 1.7 * far);
-      camera.lookAt(0.1, -0.1, 0.05);
-    },
-    setOpen(v) { deployed = v; },
-    press() { deployed = !deployed; if (reduced) ease = deployed ? 1 : 0; },
-    update(time, dt, pointer) {
-      const k = 1 - Math.exp(-dt * 1.8);
-      if (!reduced) ease = lerp(ease, deployed ? 1 : 0, k);
+    root, M, effects: wing.children.filter((c) => c.isLine),
+    /** e: flaps run out. fold: engines tuck in under the wing. */
+    pose({ e = 0, fold = 0 }) {
       flaps.forEach(({ pivot, span, stage }) => {
-        const d = smooth(0, 1, ease * 1.25 - stage * 0.08 - span * 0.04);
+        const d = smooth(0, 1, e * 1.25 - stage * 0.08 - span * 0.04);
         // Stowed under the trailing edge, then out and down as three slotted stages
         const z = lerp([0.4, 0.42, 0.44][stage], [0.6, 0.825, 0.985][stage], d);
         const y = lerp([-0.002, -0.012, -0.02][stage], [0.0, -0.105, -0.232][stage], d);
         pivot.position.set(0, y, z);
         pivot.rotation.x = lerp(0.06, [0.36, 0.62, 0.86][stage], d);
       });
-      spin += dt * 17;
-      rotors.forEach(({ r, dir, phase }) => { r.rotation.z = dir * (spin + phase); });
-      trails.forEach((m) => { m.uniforms.uTime.value = time; m.uniforms.uOn.value = 0.35 + ease * 0.65; });
-      const l = 1 - Math.exp(-dt * 3);
-      lean.x = lerp(lean.x, pointer.inside ? pointer.y * 0.12 : 0, l);
-      lean.y = lerp(lean.y, pointer.inside ? pointer.x * 0.25 : 0, l);
-      rig.rotation.set(lean.x + Math.sin(time * 0.5) * 0.02, lean.y + Math.sin(time * 0.3) * 0.05, Math.sin(time * 0.42) * 0.02);
+      nacelles.forEach(({ pod, over }, i) => {
+        const f = smooth(i * 0.08, 0.6 + i * 0.08, fold);
+        pod.rotation.x = f * (over ? -1.1 : 1.3);
+        pod.position.z = (over ? -0.17 : -0.36) + f * 0.22;
+      });
     },
-    setPalette(p) { lights(p); trails.forEach((m) => m.uniforms.uColor.value.copy(p.line)); },
+    spin(speed, dt) {
+      spin += dt * speed;
+      rotors.forEach(({ r, dir, phase }) => { r.rotation.z = dir * (spin + phase); });
+    },
+    tick(time, on, e) { trails.forEach((m) => { m.uniforms.uTime.value = time; m.uniforms.uOn.value = (0.35 + e * 0.65) * on; }); },
+    setPalette(p) { trails.forEach((m) => m.uniforms.uColor.value.copy(p.line)); },
   };
 }

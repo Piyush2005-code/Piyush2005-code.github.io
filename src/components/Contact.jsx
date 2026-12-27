@@ -1,19 +1,4 @@
 import React from 'react';
-import Stage3D from './Stage3D';
-
-const loadLanding = () => import('../three/drone').then((m) => m.landingView);
-
-const onLandingReady = (view, stage, canvas) => {
-  const io = new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting) view.begin();
-  }, { threshold: 0.45 });
-  io.observe(canvas);
-  canvas.addEventListener('click', stage.press);
-  return () => {
-    io.disconnect();
-    canvas.removeEventListener('click', stage.press);
-  };
-};
 
 const copyIcon = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -104,7 +89,7 @@ const Contact = () => {
 
         <div className="reveal" style={{ transitionDelay: ".12s" }}>
           <div className="contact-cta-box">
-            <Stage3D className="landing-stage" load={loadLanding} onReady={onLandingReady} lazy />
+            <div className="landing-stage" data-slot="landing" />
             <div className="contact-cta-title">Ready to Collaborate?</div>
             <p className="contact-cta-desc">Whether it's a research project, internship opportunity, or just a tech
               discussion — I'd love to hear from you.</p>

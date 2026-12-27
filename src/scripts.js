@@ -148,7 +148,7 @@ export function initPortfolioScripts() {
 
       const sectionId = SECTION_KEYS[e.key];
       if (sectionId && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.glideTo(sectionId);
       }
     });
 
@@ -180,9 +180,9 @@ export function initPortfolioScripts() {
     document.querySelectorAll('a[href^="#"]').forEach(a => {
       a.addEventListener('click', e => {
         const id = a.getAttribute('href').slice(1);
-        if (!id) return;
+        if (!id) { if (a.classList.contains('nav-logo')) { e.preventDefault(); window.glideTo('hero'); } return; }
         const t = document.getElementById(id);
-        if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+        if (t) { e.preventDefault(); window.glideTo(t) }
       });
     });
 
@@ -1285,7 +1285,7 @@ Available sections: hero, about, research, projects, skills, contact`, "term-out
             if (element) {
               setTimeout(() => {
                 closeTerminalWidget();
-                element.scrollIntoView({ behavior: 'smooth' });
+                window.glideTo(element);
               }, 400);
             } else {
               writeLine(`Error: Section element #${target} not found on page.`, "term-out-error");

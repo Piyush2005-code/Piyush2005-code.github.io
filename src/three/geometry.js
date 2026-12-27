@@ -167,43 +167,144 @@ export function blades({ count, radius, root, chord, pitch = [0.62, 0.17], sweep
   return range(count, (i) => one.clone().rotateY((i / count) * TAU));
 }
 
+/** Mirrors a solid across z, keeping its faces pointing outwards. */
+export function mirrorZ(g) {
+  const out = g.index ? g.toNonIndexed() : g.clone();
+  out.scale(1, 1, -1);
+  Object.values(out.attributes).forEach(({ array, itemSize: w }) => {
+    for (let t = 0; t < array.length; t += w * 3) {
+      for (let k = 0; k < w; k += 1) { const a = array[t + w + k]; array[t + w + k] = array[t + 2 * w + k]; array[t + 2 * w + k] = a; }
+    }
+  });
+  return out;
+}
+
 export const merge = (list) => mergeGeometries(list.map((g) => {
   const out = g.index ? g.toNonIndexed() : g.clone();
-  Object.keys(out.attributes).forEach((k) => { if (!['position', 'normal', 'uv'].includes(k)) out.deleteAttribute(k); });
+  Object.keys(out.attributes).forEach((k) => { if (!['position', 'normal', 'uv', 'aPiece'].includes(k)) out.deleteAttribute(k); });
   return out;
 }));
+
+/* ── Pieces ────────────────────────────────────────────────────────────────
+ * Every solid that goes into a part (a screw, a fin, a blade) stays a separate piece,
+ * so the models can come apart and rebuild themselves as one another. Large solids are
+ * cut into chunks about `grain` units across.
+ */
+let grain = 0.8;
+export const setGrain = (g) => { grain = g; };
+
+/** Tags every triangle of `g` with a piece number and records each piece's box. */
+function cut(g, pieces) {
+  const p = g.attributes.position.array;
+  const tris = p.length / 9;
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  const cells = [max.x - min.x, max.y - min.y, max.z - min.z].map((d) => Math.max(1, Math.round(d / grain)));
+  const origin = [min.x, min.y, min.z];
+  const size = [max.x - min.x, max.y - min.y, max.z - min.z].map((d, i) => (d || 1) / cells[i]);
+  const local = new Map();
+  const tag = new Float32Array(tris * 3);
+  for (let t = 0; t < tris; t += 1) {
+    const o = t * 9;
+    let key = 0;
+    for (let a = 0; a < 3; a += 1) {
+      const c = (p[o + a] + p[o + 3 + a] + p[o + 6 + a]) / 3;
+      key = key * 64 + Math.min(cells[a] - 1, Math.max(0, Math.floor((c - origin[a]) / size[a])));
+    }
+    let id = local.get(key);
+    if (id === undefined) {
+      id = pieces.length;
+      local.set(key, id);
+      pieces.push([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+    }
+    const b = pieces[id];
+    for (let v = 0; v < 9; v += 1) {
+      const a = v % 3;
+      if (p[o + v] < b[a]) b[a] = p[o + v];
+      if (p[o + v] > b[a + 3]) b[a + 3] = p[o + v];
+    }
+    tag.fill(id, t * 3, t * 3 + 3);
+  }
+  g.setAttribute('aPiece', new THREE.BufferAttribute(tag, 1));
+  return g;
+}
+
+/** Shares identical vertices again after cutting: roughly a quarter of the work per frame. */
+function weld(g) {
+  const { position, normal, uv, aPiece } = g.attributes;
+  const n = position.count;
+  const q = new Int32Array(n * 9);
+  for (let i = 0; i < n; i += 1) {
+    for (let k = 0; k < 3; k += 1) {
+      q[i * 9 + k] = Math.round(position.array[i * 3 + k] * 20000);
+      q[i * 9 + 3 + k] = Math.round(normal.array[i * 3 + k] * 200);
+    }
+    q[i * 9 + 6] = Math.round(uv.array[i * 2] * 2000);
+    q[i * 9 + 7] = Math.round(uv.array[i * 2 + 1] * 2000);
+    q[i * 9 + 8] = aPiece.array[i];
+  }
+  let bits = 4;
+  while (1 << bits < n * 2) bits += 1;
+  const mask = (1 << bits) - 1;
+  const table = new Int32Array(1 << bits).fill(-1);
+  const index = new Uint32Array(n);
+  const keep = new Uint32Array(n);
+  let count = 0;
+  for (let i = 0; i < n; i += 1) {
+    let h = 7;
+    for (let k = 0; k < 9; k += 1) h = Math.imul(h ^ q[i * 9 + k], 0x5bd1e995) ^ (h >>> 13);
+    h &= mask;
+    for (;;) {
+      const s = table[h];
+      if (s < 0) { table[h] = count; keep[count] = i; index[i] = count; count += 1; break; }
+      const j = keep[s] * 9;
+      let same = true;
+      for (let k = 0; k < 9; k += 1) if (q[i * 9 + k] !== q[j + k]) { same = false; break; }
+      if (same) { index[i] = s; break; }
+      h = (h + 1) & mask;
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  Object.entries({ position, normal, uv, aPiece }).forEach(([name, a]) => {
+    const w = a.itemSize;
+    const data = new Float32Array(count * w);
+    for (let i = 0; i < count; i += 1) for (let k = 0; k < w; k += 1) data[i * w + k] = a.array[keep[i] * w + k];
+    out.setAttribute(name, new THREE.BufferAttribute(data, w));
+  });
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  return out;
+}
 
 const cache = new Map();
 /**
  * One rigid part. `make()` lists [materialName, geometries, outline?] and runs once per
- * key: every copy (four arms, both drones) shares the merged geometry, so detail is
- * paid for once and each part costs only a few draw calls.
+ * key, so copies (four arms, eight rotors) share the work. The group holds no meshes: it
+ * is a joint, and assembly.js draws everything attached to it.
  */
-export function part(key, materials, lineMaterial, make) {
+export function part(key, materials, line, make) {
   if (!cache.has(key)) {
     const byMaterial = new Map();
     const edges = [];
     make().forEach(([name, list, outline]) => {
       byMaterial.set(name, [...(byMaterial.get(name) || []), ...list]);
-      if (outline) edges.push(...list.map((g) => new THREE.EdgesGeometry(g.userData.wire || g, 32)));
+      if (outline && line) edges.push(...list.map((g) => new THREE.EdgesGeometry(g.userData.wire || g, 32)));
     });
     cache.set(key, {
-      meshes: [...byMaterial].map(([name, list]) => [name, merge(list)]),
+      solids: [...byMaterial].map(([name, list]) => {
+        const pieces = [];
+        const geometry = weld(merge(list.map((g) => {
+          const flat = g.index ? g.toNonIndexed() : g.clone();
+          return cut(flat, pieces);
+        })));
+        return { name, geometry, pieces };
+      }),
       lines: edges.length ? mergeGeometries(edges) : null,
     });
   }
-  const { meshes, lines } = cache.get(key);
+  const { solids, lines } = cache.get(key);
   const group = new THREE.Group();
-  meshes.forEach(([name, geometry]) => {
-    const mesh = new THREE.Mesh(geometry, materials[name]);
-    mesh.castShadow = !materials[name].transparent;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  });
-  if (lines && lineMaterial) {
-    const l = new THREE.LineSegments(lines, lineMaterial);
-    group.add(l);
-    group.userData.lines = l;
-  }
+  group.userData.solids = solids.map((s) => ({ ...s, material: materials[s.name] }));
+  if (lines) group.userData.lines = lines;
   return group;
 }
+export const forgetParts = () => cache.clear();

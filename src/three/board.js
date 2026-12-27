@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { at, box, rbox, cyl, turned, slab, hole, screws, part, range, seeded, lerp } from './geometry';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { at, box, rbox, cyl, turned, slab, hole, screws, part, setGrain, range, seeded } from './geometry';
 import { library, circuitBoard, chipTop } from './materials';
-import { addLights } from './stage';
 
 /** Small surface-mount parts, returned as [materialName, geometry] pairs. */
 const chipCap = (x, z, turn, s = 1, body = 'tan') => [
@@ -121,20 +121,17 @@ function powerBoard(M, line) {
 }
 
 const boardMaterials = (M) => Object.assign(M, {
-  pcb: new THREE.MeshStandardMaterial({ map: circuitBoard('fc', { base: '#111317', trace: '#23272e', density: 210, seed: 9 }), roughness: 0.42, metalness: 0.25, clippingPlanes: M.black.clippingPlanes }),
-  pcb2: new THREE.MeshStandardMaterial({ map: circuitBoard('esc', { base: '#0f1114', trace: '#2a2a26', density: 120, seed: 31 }), roughness: 0.45, metalness: 0.25, clippingPlanes: M.black.clippingPlanes }),
+  pcb: new THREE.MeshStandardMaterial({ map: circuitBoard('fc', { base: '#111317', trace: '#23272e', density: 210, seed: 9 }), roughness: 0.42, metalness: 0.25 }),
+  pcb2: new THREE.MeshStandardMaterial({ map: circuitBoard('esc', { base: '#0f1114', trace: '#2a2a26', density: 120, seed: 31 }), roughness: 0.45, metalness: 0.25 }),
 });
 
-/** The flight-controller stack. Used close up in Highlights and, scaled down, inside the drone. */
+/** The flight-controller stack. Used close up in Activities & Achievements and, scaled down, inside the drone. */
 export function buildStack(M, line) {
   boardMaterials(M);
   const root = new THREE.Group();
   const main = mainBoard(M, line);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.93, 0.93).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({
-    map: chipTop('mcu', [['<PSB/>', 220, 92], ['FLIGHT CONTROLLER', 300, 36], ['ARM CORTEX-M', 356, 36]]), roughness: 0.62, metalness: 0.1, clippingPlanes: M.black.clippingPlanes,
-  }));
-  label.position.y = 0.2065;
-  main.add(label);
+  M.label = new THREE.MeshStandardMaterial({ map: chipTop('mcu', [['<PSB/>', 220, 92], ['FLIGHT CONTROLLER', 300, 36], ['ARM CORTEX-M', 356, 36]]), roughness: 0.62, metalness: 0.1 });
+  main.add(part('fc-label', M, null, () => [['label', [at(new THREE.PlaneGeometry(0.93, 0.93), 0, 0.2065, 0, -Math.PI / 2)]]]));
   const power = powerBoard(M, line);
   const hardware = part('fc-hardware', M, line, () => {
     const bolts = screws(0.13, MOUNTS.map(([x, z]) => [x, 0.095, z]));
@@ -157,61 +154,55 @@ export function buildStack(M, line) {
   };
 }
 
-/** Highlights: the board alone, with signals running along its traces. */
-export function boardView({ scene, camera, palette, reduced, lite }) {
+/**
+ * Light running along wires. `paths` are lists of [x, y, z]; `on` fades the whole set.
+ * Shared by the flight controller and the GPU.
+ */
+export function pulses(palette, paths, { radius = 0.014, speed = 0.45, tail = 5 } = {}) {
+  const uniforms = { uColor: { value: palette.line.clone() }, uTime: { value: 0 }, uOn: { value: 0 } };
+  const list = paths.map((pts, i) => {
+    const curve = new THREE.CurvePath();
+    const v = pts.map((q) => new THREE.Vector3(...q));
+    v.slice(1).forEach((q, k) => curve.add(new THREE.LineCurve3(v[k], q)));
+    const g = new THREE.TubeGeometry(curve, 40, radius, 5);
+    g.setAttribute('aPhase', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill((i * 0.37) % 1.6), 1));
+    return g;
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(list), new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: 'attribute float aPhase; varying float vU; varying float vP; void main() { vU = uv.x; vP = aPhase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying float vU; varying float vP; uniform vec3 uColor; uniform float uTime; uniform float uOn;
+      void main() { float d = mod(uTime * ${speed.toFixed(2)} + vP, 1.6) * 1.2 - vU; float a = d < 0.0 ? 0.0 : exp(-d * ${tail.toFixed(1)}); gl_FragColor = vec4(uColor * (0.8 + a * 2.6), (0.1 + a * 0.9) * uOn);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  return { mesh, uniforms };
+}
+
+export function boardModel({ palette, lite }) {
+  setGrain(0.5);
   const M = library({ lite });
   const stack = buildStack(M, null);
-  const setLights = addLights(scene, palette, { lite, reach: 3.4 });
-  const rig = new THREE.Group();
-  rig.add(stack.root);
-  scene.add(rig);
-
-  // Signal paths leave the processor on 45° routes, as in the original footage.
+  const root = new THREE.Group();
+  root.scale.setScalar(1.75);
+  root.add(stack.root);
   const Y = 0.083;
-  const routes = [
+  const wires = pulses(palette, [
     [[0.6, 0.1], [0.72, 0.22], [0.72, 0.56], [1.08, 0.92], [1.44, 0.92]],
     [[-0.6, 0.2], [-0.74, 0.2], [-1.18, 0.64], [-1.46, 0.64]],
     [[0.2, -0.6], [0.2, -0.84], [0.42, -1.06], [0.42, -1.46]],
     [[-0.3, -0.6], [-0.3, -1.12], [-0.1, -1.32], [-0.1, -1.46]],
     [[-0.1, 0.6], [-0.1, 0.72], [-0.02, 0.8], [-0.02, 1.46]],
     [[-0.6, -0.3], [-0.72, -0.42], [-1.2, -0.42], [-1.46, -0.42]],
-  ].map((pts) => pts.map(([x, z]) => new THREE.Vector3(x, Y, z)));
-  const inks = routes.map((pts, i) => {
-    const curve = new THREE.CurvePath();
-    pts.slice(1).forEach((p, k) => curve.add(new THREE.LineCurve3(pts[k], p)));
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: palette.line.clone() }, uHead: { value: 0 } },
-      vertexShader: 'varying float vU; void main() { vU = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying float vU; uniform vec3 uColor; uniform float uHead;
-        void main() { float d = uHead - vU; float a = d < 0.0 ? 0.0 : exp(-d * 5.0); gl_FragColor = vec4(uColor * (1.0 + a * 1.6), 0.1 + a * 0.9); }`,
-      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    rig.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.014, 5), mat));
-    return { mat, phase: i * 0.37 };
-  });
-
-  let apart = 0;
-  let open = false;
-  const lean = { x: 0, y: 0 };
+  ].map((path) => path.map(([x, z]) => [x, Y, z])));
+  root.add(wires.mesh);
   return {
-    resize(w, h) {
-      camera.fov = 26;
-      const far = 1.08 * Math.max(1, 1.45 / (w / h));
-      camera.position.set(-1.5 * far, 4.3 * far, 5.4 * far);
-      camera.lookAt(0, -0.2, 0);
-    },
-    press() { open = !open; if (reduced) apart = open ? 1 : 0; },
-    update(time, dt, pointer) {
-      const k = 1 - Math.exp(-dt * 3);
-      apart = lerp(apart, open ? 1 : 0.03, reduced ? 0 : k);
-      stack.explode(apart);
-      lean.x = lerp(lean.x, pointer.inside ? pointer.y * -0.14 : 0, k);
-      lean.y = lerp(lean.y, pointer.inside ? pointer.x * 0.3 : 0, k);
-      rig.rotation.set(lean.x, 0.42 + Math.sin(time * 0.22) * 0.12 + lean.y, 0);
-      rig.position.y = apart * 0.1;
-      inks.forEach(({ mat, phase }) => { mat.uniforms.uHead.value = reduced ? 1 : ((time * 0.45 + phase) % 1.6) * 1.2; });
-    },
-    setPalette(p) { setLights(p); inks.forEach(({ mat }) => mat.uniforms.uColor.value.copy(p.line)); },
+    root, M, effects: [wires.mesh],
+    pose({ e = 0 }) { stack.explode(e); },
+    tick(time, on) { wires.uniforms.uTime.value = time; wires.uniforms.uOn.value = on; },
+    setPalette(p) { wires.uniforms.uColor.value.copy(p.line); },
   };
 }
 

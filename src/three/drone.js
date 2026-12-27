@@ -1,22 +1,21 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  at, box, rbox, cyl, turned, slab, stadium, hole, slot, tube, screws, trussPlate, blades,
-  part, range, lerp, smooth, clamp01, V2, V3, TAU,
+  at, box, rbox, cyl, turned, slab, stadium, hole, slot, tube, screws, trussPlate, blades, loft, airfoil, mirrorZ,
+  part, setGrain, range, lerp, smooth, clamp01, V2, V3, TAU,
 } from './geometry';
-import { library, softDot } from './materials';
+import { library } from './materials';
 import { buildStack } from './board';
-import { addLights } from './stage';
 
 /**
  * Piyush's own quadcopter, rebuilt from the CAD renders and footage in /public
  * (quadcopter-isometric.png, videos/quadcopter-demo*.mp4) as live geometry. Every part
- * knows where it goes in the exploded view.
+ * knows where it goes in the exploded view, and every limb hangs on a real hinge so the
+ * machine can fold itself up.
  */
-const FLOOR = -2.05;
+export const FLOOR = -2.05;
 const REACH = 2.72; // hub to motor
 const ARMS = range(4, (i) => Math.PI / 4 + (i * Math.PI) / 2);
-const radial = (a, r, y = 0) => V3(Math.cos(a) * r, y, Math.sin(a) * r);
 
 /* ── Parts ─────────────────────────────────────────────────────────────── */
 
@@ -150,11 +149,8 @@ const canopy = (M, line) => part('canopy', M, line, () => {
     ['steel', tabs.steel], ['dark', [...tabs.dark, cyl(0.36, 0.36, 0.01, 40, 0, 0.5, 0)]],
     ['black', [
       turned([[0.36, 0.5], [0.45, 0.49], [0.462, 0.505], [0.455, 0.545], [0.43, 0.565], [0.385, 0.57], [0.375, 0.555]], 60),
-      at(slab(lid, 0.03, 0.006, 24), 0, 0.53, 0), turned([[0, 0.6], [0.08, 0.6], [0.11, 0.59], [0.12, 0.56]], 36),
+      at(slab(lid, 0.03, 0.006, 24), 0, 0.53, 0), 
     ]],
-    ['gunmetal', [turned([[0, 0.606], [0.045, 0.606], [0.05, 0.6]], 28)]],
-    ['steel', [turned([[0.028, 0.56], [0.03, 0.66], [0.018, 0.68], [0.0075, 0.7], [0.006, 1.24], [0.011, 1.25], [0.011, 1.275], [0, 1.285]], 14, 0.2, 0, 0)]],
-    ['black', [cyl(0.028, 0.032, 0.09, 16, 0.2, 0.6, 0)]],
   ];
 });
 
@@ -252,10 +248,92 @@ const motorBell = (M, line) => part('motor-bell', M, line, () => {
   ];
 });
 
-const rotor = (M, line) => part('rotor', M, line, () => [
-  ['weave', blades({ count: 2, radius: 1.2, root: 0.05, chord: 0.25, stations: 26 }), false],
-  ['black', [turned([[0.022, 0.05], [0.07, 0.05], [0.078, 0.04], [0.078, -0.035], [0.07, -0.045], [0.022, -0.045]], 32)], true],
-  ['steel', [turned([[0.075, 0.05], [0.075, 0.062], [0.055, 0.066], [0.052, 0.1], [0.04, 0.14], [0.022, 0.17], [0.006, 0.185], [0, 0.187]], 28)]],
+const rotor = (M, line, mirrored) => part(`rotor-${mirrored ? 'l' : 'r'}`, M, line, () => {
+  const set = blades({ count: 3, radius: 1.17, root: 0.05, chord: 0.23, pitch: [0.68, 0.2], sweep: 0.09, stations: 26 });
+  return [
+    ['weave', mirrored ? set.map(mirrorZ) : set],
+    ['black', [turned([[0.022, 0.05], [0.07, 0.05], [0.078, 0.04], [0.078, -0.035], [0.07, -0.045], [0.022, -0.045]], 32)], true],
+    ['steel', [turned([[0.075, 0.05], [0.075, 0.062], [0.055, 0.066], [0.052, 0.1], [0.04, 0.14], [0.022, 0.17], [0.006, 0.185], [0, 0.187]], 28)]],
+    ['steel', range(3, (k) => rbox(0.1, 0.02, 0.05, Math.cos((k / 3) * TAU) * 0.1, 0.045, -Math.sin((k / 3) * TAU) * 0.1, 0, (k / 3) * TAU, 0, 0.006))],
+  ];
+});
+
+/* ── The upgrade: ducts, second rotors, struts, lidar, armour ──────────── */
+
+const DUCT = 1.27;
+const duct = (M, line) => part('duct', M, line, () => {
+  const arc = (r, a0, a1, y) => range(9, (i) => { const a = lerp(a0, a1, i / 8); return [REACH + Math.cos(a) * r, y, Math.sin(a) * r]; });
+  const stators = range(5, (k) => {
+    const a = (k / 5) * TAU + Math.PI;
+    return loft(range(6, (i) => {
+      const r = lerp(0.2, DUCT, i / 5);
+      const chord = lerp(0.13, 0.09, i / 5);
+      return airfoil(0.2, 0.05, 7).map(([u, v]) => {
+        const w = v * chord;
+        return [REACH + Math.cos(a) * r - Math.sin(a) * w, -0.02 - u * chord, Math.sin(a) * r + Math.cos(a) * w];
+      });
+    }), 0.8);
+  });
+  const joints = range(10, (k) => {
+    const a = (k / 10) * TAU;
+    return rbox(0.05, 0.25, 0.1, REACH + Math.cos(a) * (DUCT + 0.055), 0.22, Math.sin(a) * (DUCT + 0.055), 0, -a, 0, 0.012);
+  });
+  const bolts = screws(0.016, range(20, (k) => {
+    const a = (Math.floor(k / 2) / 10) * TAU + (k % 2 ? 0.024 : -0.024);
+    return [REACH + Math.cos(a) * (DUCT + 0.045), 0.343, Math.sin(a) * (DUCT + 0.045)];
+  }));
+  return [
+    ['weave', [turned([[DUCT, 0.36], [DUCT - 0.012, 0.33], [DUCT - 0.012, 0.1], [DUCT + 0.004, 0.08], [DUCT + 0.03, 0.09], [DUCT + 0.045, 0.2], [DUCT + 0.045, 0.32], [DUCT + 0.03, 0.36], [DUCT, 0.36]], 72, REACH, 0, 0)]],
+    ['canopy', [turned([[DUCT - 0.004, 0.355], [DUCT + 0.012, 0.38], [DUCT + 0.034, 0.38], [DUCT + 0.05, 0.35], [DUCT - 0.004, 0.355]], 72, REACH, 0, 0)]],
+    ['nylon', [...stators, ...joints], false],
+    ['steel', bolts.steel], ['dark', bolts.dark],
+    ['neon', [0.4, 3.54].map((a) => tube(arc(DUCT + 0.054, a, a + 0.95, 0.15), 0.011, 30, 6))],
+  ];
+});
+
+const escPack = (M, line) => part('esc-pack', M, line, () => [
+  ['black', [rbox(0.46, 0.06, 0.17, 1.62, 0.235, 0, 0, 0, -0.026, 0.014)]],
+  ['brass', range(13, (i) => rbox(0.012, 0.075, 0.15, 1.42 + i * 0.033, 0.295 - i * 0.0009, 0, 0, 0, 0, 0.003))],
+  ['neon', [0.15, -0.15].map((z) => rbox(0.86, 0.012, 0.012, 1.78, 0.02, z * 0.86, 0, z > 0 ? 0.028 : -0.028, 0.05, 0.004))],
+  ['gunmetal', [turned([[0, 0.05], [0.03, 0.05], [0.034, 0.04], [0.034, 0]], 16, 2.0, 0.215, 0.045), turned([[0, 0.05], [0.03, 0.05], [0.034, 0.04], [0.034, 0]], 16, 2.0, 0.215, -0.045)]],
+]);
+
+/** Hydraulic strut: the sleeve hangs on the body, the rod on the arm, and they slide. */
+const sleeve = (M, line) => part('strut-sleeve', M, line, () => [
+  ['gunmetal', [turned([[0, 0], [0.034, 0], [0.04, 0.02], [0.04, 0.36], [0.046, 0.37], [0.046, 0.42], [0.024, 0.43]], 20)]],
+  ['black', [turned([[0.041, 0.1], [0.044, 0.105], [0.044, 0.15], [0.041, 0.155]], 20), at(new THREE.TorusGeometry(0.036, 0.018, 8, 18), 0, -0.02, 0)]],
+  ['brass', [cyl(0.012, 0.012, 0.06, 8, 0.046, 0.3, 0, 0, 0, Math.PI / 2)]],
+]);
+const rod = (M, line) => part('strut-rod', M, line, () => [
+  ['steel', [cyl(0.02, 0.02, 0.5, 16, 0, -0.25, 0), at(new THREE.TorusGeometry(0.032, 0.016, 8, 18), 0, 0.02, 0)]],
+]);
+
+const lidar = (M, line) => part('lidar', M, line, () => [
+  ['gunmetal', [turned([[0, 0], [0.2, 0], [0.215, 0.02], [0.215, 0.05], [0.19, 0.06], [0, 0.06]], 44), turned([[0, 0.235], [0.17, 0.235], [0.19, 0.225], [0.195, 0.2], [0.18, 0.19]], 44)]],
+  ['glass', [turned([[0.178, 0.06], [0.184, 0.07], [0.184, 0.185], [0.178, 0.195]], 44)]],
+  ['alu', range(24, (k) => rbox(0.012, 0.02, 0.03, Math.cos((k / 24) * TAU) * 0.2, 0.215, Math.sin((k / 24) * TAU) * 0.2, 0, -(k / 24) * TAU, 0, 0.003))],
+  ['lens', [cyl(0.02, 0.02, 0.03, 16, 0, 0.125, 0.176, Math.PI / 2), cyl(0.014, 0.014, 0.03, 16, 0.05, 0.125, 0.169, Math.PI / 2, 0, 0)]],
+  ['neon', [at(new THREE.TorusGeometry(0.187, 0.005, 6, 48), 0, 0.075, 0, Math.PI / 2)]],
+]);
+
+/** Shoulder armour over each arm root, with a louvred intake. */
+const armour = (M, line) => part('armour', M, line, () => {
+  const plate = (pts, t, x, y, z, rx, ry, rz) => at(at(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, b]) => V2(a, b))), { depth: t, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 2 }), 0, 0, 0, -Math.PI / 2), x, y, z, rx, ry, rz);
+  return [
+    ['canopy', [
+      plate([[0, -0.3], [0.36, -0.22], [0.5, -0.1], [0.5, 0.1], [0.36, 0.22], [0, 0.3], [0.09, 0]], 0.028, 0.93, 0.315, 0, 0, 0, -0.13),
+      ...[1, -1].map((s) => plate([[0, 0], [0.34, 0.02], [0.26, 0.12], [0.02, 0.15]], 0.02, 0.96, 0.29, s * 0.27, s * 1.15, 0, -0.1)),
+    ]],
+    ['dark', range(5, (i) => rbox(0.018, 0.012, 0.17 - i * 0.012, 1.09 + i * 0.05, 0.342 - i * 0.0065, 0, 0, 0, -0.5, 0.003))],
+    ['white', [rbox(0.012, 0.004, 0.24, 1.355, 0.2985, 0, 0, 0, -0.13, 0.001)]],
+    ['steel', screws(0.016, [[0.99, 0.35, 0.21], [0.99, 0.35, -0.21], [1.3, 0.31, 0.13], [1.3, 0.31, -0.13]]).steel],
+    ['nylon', [[0.99, 0.2], [0.99, -0.2]].map(([x, z]) => cyl(0.022, 0.022, 0.12, 10, x, 0.27, z))],
+  ];
+});
+
+const mast = (M, line) => part('mast', M, line, () => [
+  ['black', [cyl(0.028, 0.034, 0.07, 14, 0, 0.03, 0), cyl(0.014, 0.017, 0.5, 10, 0, 0.3, 0), turned([[0, 0.6], [0.02, 0.59], [0.026, 0.55], [0.017, 0.5]], 14)]],
+  ['steel', [turned([[0.018, 0.09], [0.024, 0.09], [0.024, 0.07], [0.018, 0.07]], 14)]],
 ]);
 
 const leg = (M, line) => part('leg', M, line, () => {
@@ -283,89 +361,16 @@ const leg = (M, line) => part('leg', M, line, () => {
 
 /* ── Assembly ──────────────────────────────────────────────────────────── */
 
-export function buildDrone({ palette, clip, lite }) {
-  const M = library({ lite, planes: clip ? [clip] : [] });
-  M.canopyFlat = M.canopy.clone();
-  M.canopyFlat.clippingPlanes = clip ? [clip] : [];
-  M.canopyFlat.flatShading = true;
-  // Drawing lines: used while the machine is still a blueprint, then they fade out.
-  const line = new THREE.LineBasicMaterial({ color: palette.line, transparent: true, opacity: 0.5, depthWrite: false });
+const HINGE = 0.98;
+const KNEE = V3(0.95, -0.3, 0);
 
-  const root = new THREE.Group();
-  const moving = [];
-  const plan = [];
-  const props = [];
-  const add = (object, home, blast, order, rotY = 0) => {
-    object.position.copy(home);
-    object.rotation.y = rotY;
-    root.add(object);
-    moving.push({ object, home: home.clone(), blast, order });
-    if (object.userData.lines) plan.push(object.userData.lines);
-    return object;
-  };
-
-  add(topPlate(M, line), V3(0, 0.21, 0), V3(0, 0.72, 0), 0.35);
-  add(bottomPlate(M, line), V3(0, -0.26, 0), V3(0, -0.45, 0), 0);
-  add(computer(M, line), V3(0, -0.2, -0.02), V3(0, 0.02, 0), 0.12);
-  add(depthCamera(M, line), V3(0, -0.02, 0.72), V3(0, 0.02, 1.0), 0.2);
-  add(battery(M, line), V3(0, -0.06, -0.66), V3(0, 0.02, -0.95), 0.2);
-
-  const stack = buildStack(M, line);
-  stack.explode(0);
-  stack.root.scale.setScalar(0.17);
-  add(stack.root, V3(0, 0.4, 0), V3(0, 1.02, 0), 0.45);
-  add(gps(M, line), V3(0, 0.5, 0), V3(0, 1.32, 0), 0.55);
-  add(canopy(M, line), V3(0, 0.27, 0), V3(0, 2.0, 0), 0.75);
-  add(gimbal(M, line), V3(0, -0.61, 0.08), V3(0, -0.85, 0.1), 0.06);
-
-  const glow = softDot();
-  const lamps = [];
-  ARMS.forEach((a, i) => {
-    const out = radial(a, 1);
-    const spread = out.clone().multiplyScalar(0.62);
-    add(arm(M, line), V3(0, 0, 0), spread.clone(), 0.3, -a);
-
-    const hub = radial(a, REACH, 0.15);
-    add(motorBase(M, line), hub, spread.clone().setY(0.42), 0.5, -a);
-    const bell = new THREE.Group();
-    const bellPart = motorBell(M, line);
-    bell.add(bellPart);
-    bell.userData.lines = bellPart.userData.lines;
-    add(bell, hub, spread.clone().setY(0.72), 0.55, -a);
-
-    const spinner = new THREE.Group();
-    const prop = rotor(M, line);
-    if (i % 2) prop.scale.z = -1;
-    const disc = new THREE.Mesh(
-      new THREE.RingGeometry(0.1, 1.2, 72).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: '#c9d2e0', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    spinner.add(prop, disc);
-    spinner.userData.lines = prop.userData.lines;
-    add(spinner, hub.clone().setY(0.44), spread.clone().setY(1.25), 0.9);
-    props.push({ prop, bell: bellPart, disc, dir: i % 2 ? -1 : 1, phase: 0.5 + i * 1.3 });
-
-    // Navigation lights: green at the front pair, red behind
-    const front = Math.sin(a) > 0;
-    const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: front ? '#46ff94' : '#ff4a30', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, clippingPlanes: clip ? [clip] : [] }));
-    lamp.scale.setScalar(0.34);
-    lamp.position.set(REACH + 0.27, 0.12, 0);
-    const holder = part(front ? 'lamp-g' : 'lamp-r', M, null, () => [[front ? 'ledGreen' : 'ledRed', [rbox(0.03, 0.035, 0.09, REACH + 0.255, 0.12, 0)]]]);
-    holder.add(lamp);
-    add(holder, V3(0, 0, 0), spread.clone(), 0.3, -a);
-    lamps.push(lamp);
-
-    add(leg(M, line), radial(a, 0.95, -0.3), out.clone().multiplyScalar(0.5).setY(-0.5), 0.12, -a);
-  });
-
-  // The plan drawing on the floor: the main outlines, flattened, sorted from the centre outwards.
+/** Drawing for the opening: the main outlines, flattened, from the centre outwards. */
+function planDrawing(root, palette) {
   root.updateMatrixWorld(true);
-  const flat = plan.map((l) => l.geometry.clone().applyMatrix4(l.matrixWorld));
-  ARMS.forEach((a) => {
-    const ring = new THREE.EdgesGeometry(new THREE.CircleGeometry(1.2, 72).rotateX(-Math.PI / 2));
-    flat.push(ring.translate(Math.cos(a) * REACH, 0, Math.sin(a) * REACH));
-  });
+  const flat = [];
+  root.traverse((o) => { if (o.userData.lines) flat.push(o.userData.lines.clone().applyMatrix4(o.matrixWorld)); });
   const src = mergeGeometries(flat).attributes.position.array;
+  flat.forEach((g) => g.dispose());
   const seen = new Set();
   const segments = [];
   for (let i = 0; i < src.length; i += 6) {
@@ -377,43 +382,157 @@ export function buildDrone({ palette, clip, lite }) {
     segments.push(s);
   }
   segments.sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1]));
-  const drawing = new THREE.BufferGeometry();
-  drawing.setAttribute('position', new THREE.Float32BufferAttribute(segments.flatMap(([x0, z0, x1, z1]) => [x0, 0, z0, x1, 0, z1]), 3));
-  const planLines = new THREE.LineSegments(drawing, new THREE.LineBasicMaterial({ color: palette.line, transparent: true, opacity: 0.3, depthWrite: false }));
-  planLines.position.y = FLOOR + 0.006;
-  flat.forEach((g) => g.dispose());
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(segments.flatMap(([x0, z0, x1, z1]) => [x0, 0, z0, x1, 0, z1]), 3));
+  const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: palette.line, transparent: true, opacity: 0.3, depthWrite: false }));
+  lines.position.y = FLOOR + 0.006;
+  lines.userData.count = segments.length * 2;
+  return lines;
+}
 
+export function droneModel({ palette, lite }) {
+  setGrain(0.75);
+  const M = library({ lite });
+  M.canopyFlat = M.canopy.clone();
+  M.canopyFlat.flatShading = true;
+  M.neon = new THREE.MeshStandardMaterial({ color: '#05080f', emissive: palette.glow.clone(), emissiveIntensity: 3.2 });
+
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const L = true; // outlines, for the opening drawing
+  const moving = [];
+  const add = (parent, object, home, blast, order, rotY = 0) => {
+    object.position.copy(home);
+    object.rotation.y = rotY;
+    parent.add(object);
+    moving.push({ object, home: home.clone(), blast, order });
+    return object;
+  };
+
+  add(body, topPlate(M, L), V3(0, 0.21, 0), V3(0, 0.72, 0), 0.35);
+  add(body, bottomPlate(M, L), V3(0, -0.26, 0), V3(0, -0.45, 0), 0);
+  add(body, computer(M, L), V3(0, -0.2, -0.02), V3(0, 0.02, 0), 0.12);
+  add(body, depthCamera(M, L), V3(0, -0.02, 0.72), V3(0, 0.02, 1.0), 0.2);
+  add(body, battery(M, L), V3(0, -0.06, -0.66), V3(0, 0.02, -0.95), 0.2);
+  const stack = buildStack(M, L);
+  stack.explode(0);
+  stack.root.scale.setScalar(0.17);
+  add(body, stack.root, V3(0, 0.4, 0), V3(0, 1.02, 0), 0.45);
+  add(body, gps(M, L), V3(0, 0.5, 0), V3(0, 1.32, 0), 0.55);
+  add(body, canopy(M, L), V3(0, 0.27, 0), V3(0, 2.0, 0), 0.75);
+  const scanner = add(body, lidar(M, L), V3(0, 0.83, 0), V3(0, 2.4, 0), 0.85);
+  const masts = [[-0.62, -0.42, 0.3], [0.62, -0.42, -0.3]].map(([x, z, tilt]) => {
+    const m = add(body, mast(M, L), V3(x, 0.62, z), V3(x * 0.4, 2.0, z * 0.4), 0.75);
+    m.rotation.set(-0.25, 0, tilt);
+    return m;
+  });
+  const eye = add(body, gimbal(M, L), V3(0, -0.61, 0.08), V3(0, -0.85, 0.1), 0.06);
+
+  const props = [];
+  const arms = ARMS.map((a, i) => {
+    // Everything on an arm lives in the arm's own frame: x points outwards.
+    const frame = new THREE.Group();
+    frame.rotation.y = -a;
+    body.add(frame);
+    const hinge = new THREE.Group();
+    hinge.position.set(HINGE, 0, 0);
+    frame.add(hinge);
+    const limb = new THREE.Group();
+    limb.position.set(-HINGE, 0, 0);
+    hinge.add(limb);
+    const O = V3(0, 0, 0);
+    const out = (y) => V3(0.62, y, 0);
+    add(limb, arm(M, L), O, out(0), 0.3);
+    add(limb, escPack(M, L), O, out(0.3), 0.4);
+    add(limb, armour(M, L), O, out(0.62), 0.6);
+    add(limb, duct(M, L), O, V3(1.0, 0.2, 0), 0.7);
+    const spin = (y, blastY, order, under) => {
+      const seat = add(limb, new THREE.Group(), V3(REACH, y, 0), out(blastY), order);
+      if (under) seat.rotation.x = Math.PI;
+      return seat;
+    };
+    const base = spin(0.15, 0.42, 0.5);
+    base.add(motorBase(M, L));
+    const bell = motorBell(M, L);
+    spin(0.15, 0.8, 0.55).add(bell);
+    const base2 = spin(0.1, -0.5, 0.5, true);
+    base2.add(motorBase(M, L));
+    const bell2 = motorBell(M, L);
+    spin(0.1, -0.85, 0.55, true).add(bell2);
+    const dir = i % 2 ? -1 : 1;
+    const top = rotor(M, L, dir < 0);
+    spin(0.44, 1.35, 0.9).add(top);
+    const low = rotor(M, L, dir < 0);
+    spin(-0.2, -1.3, 0.9, true).add(low);
+    props.push({ part: top, bell, dir, phase: 0.5 + i * 1.3 }, { part: low, bell: bell2, dir, phase: 1.1 + i });
+    const lampColour = Math.sin(a) > 0 ? 'ledGreen' : 'ledRed';
+    const lamp = part(lampColour, M, null, () => [[lampColour, [rbox(0.03, 0.05, 0.16, REACH + DUCT + 0.075, 0.24, 0, 0, 0, 0, 0.008)]], ['black', [rbox(0.03, 0.08, 0.2, REACH + DUCT + 0.058, 0.24, 0, 0, 0, 0, 0.01)]]]);
+    add(limb, lamp, O, V3(1.0, 0.2, 0), 0.7);
+
+    const legSeat = new THREE.Group();
+    legSeat.position.copy(KNEE);
+    frame.add(legSeat);
+    add(legSeat, leg(M, L), O, V3(0.5, -0.5, 0), 0.12);
+
+    const struts = [0.17, -0.17].map((z) => {
+      const s = sleeve(M, L);
+      const r = rod(M, L);
+      frame.add(s, r);
+      return { s, r, z };
+    });
+    return { hinge, legSeat, struts, limb };
+  });
+
+  const UP = V3(0, 1, 0);
+  const from = V3(0, 0, 0);
+  const to = V3(0, 0, 0);
+  const dir = V3(0, 0, 0);
+  const aim = () => arms.forEach(({ hinge, struts }) => struts.forEach(({ s, r, z }) => {
+    from.set(0.98, -0.31, z);
+    to.set(1.52 - HINGE, -0.02, z * 0.62).applyQuaternion(hinge.quaternion).add(hinge.position);
+    dir.copy(to).sub(from).normalize();
+    s.position.copy(from);
+    s.quaternion.setFromUnitVectors(UP, dir);
+    r.position.copy(to);
+    r.quaternion.copy(s.quaternion);
+  }));
+  aim();
+
+  const plan = planDrawing(root, palette);
   let spin = 0;
   return {
-    root, planLines, planCount: segments.length * 2, line,
-    /** e: 0 assembled, 1 exploded. Parts leave in order, outermost first. */
-    explode(e) {
+    root, plan, M,
+    /** e: 0 assembled, 1 exploded. fold: 0 flying, 1 arms and legs closed up. */
+    pose({ e = 0, fold = 0 }) {
       moving.forEach(({ object, home, blast, order }) => {
         const start = (1 - order) * 0.35;
         object.position.copy(home).addScaledVector(blast, smooth(start, start + 0.65, e));
       });
       stack.explode(e * 0.8);
-    },
-    spin(speed, dt) {
-      spin += speed * dt;
-      props.forEach(({ prop, bell, disc, dir, phase }) => {
-        prop.rotation.y = dir * (spin + phase);
-        bell.rotation.y = dir * (spin + phase);
-        disc.material.opacity = clamp01(speed / 26) * 0.07;
+      arms.forEach(({ hinge, legSeat, struts }, i) => {
+        const f = smooth(i * 0.1, 0.7 + i * 0.1, fold);
+        hinge.rotation.z = f * 1.28;
+        hinge.position.x = HINGE - f * 0.16;
+        legSeat.rotation.z = smooth(0.05 + i * 0.08, 0.6 + i * 0.08, fold) * 1.45;
+        const far = V3(e * 0.35, e * -0.1, 0);
+        struts.forEach(({ s, r }) => { s.scale.setScalar(1); r.scale.setScalar(1); s.userData.far = far; });
       });
+      masts.forEach((m) => { m.rotation.x = -0.25 - fold * 1.3; });
+      eye.position.y = lerp(eye.position.y, -0.3, fold * 0.8);
+      aim();
+      arms.forEach(({ struts }) => struts.forEach(({ s, r }) => { s.position.add(s.userData.far); r.position.addScaledVector(s.userData.far, 1.6); }));
     },
-    lights(time) {
-      const blink = 0.35 + 0.65 * smooth(0.82, 0.97, Math.sin(time * 2.4) * 0.5 + 0.5);
-      lamps.forEach((l) => { l.material.opacity = blink; });
+    spin(speed, dt, time) {
+      spin += speed * dt;
+      props.forEach(({ part: p, bell, dir: d, phase }) => {
+        p.rotation.y = d * (spin + phase);
+        bell.rotation.y = d * (spin + phase);
+      });
+      scanner.rotation.y = time * 5;
     },
-    setLines(opacity) {
-      line.opacity = opacity;
-      line.visible = opacity > 0.01;
-    },
-    setPalette(p) {
-      line.color.copy(p.line);
-      planLines.material.color.copy(p.line);
-    },
+    look(x, y) { eye.rotation.y = x * 0.7; eye.rotation.x = -y * 0.3; },
+    setPalette(p) { plan.material.color.copy(p.line); M.neon.emissive.copy(p.glow); },
   };
 }
 
@@ -425,7 +544,7 @@ const FLOOR_VERTEX = `
 // The CAD ground plane from the footage: fine and coarse grid, red and green axes, a ripple on click.
 const FLOOR_FRAGMENT = `
   varying vec2 vP;
-  uniform vec3 uLine; uniform vec2 uCursor; uniform vec3 uRipple; uniform float uReveal; uniform float uFade;
+  uniform vec3 uLine; uniform vec2 uCursor; uniform vec3 uRipple; uniform float uReveal; uniform float uFade; uniform float uOn;
   float grid(vec2 p, float s) {
     vec2 g = abs(fract(p / s - 0.5) - 0.5) / fwidth(p / s);
     return 1.0 - min(min(g.x, g.y), 1.0);
@@ -444,18 +563,22 @@ const FLOOR_FRAGMENT = `
     col = mix(col, vec3(0.86, 0.27, 0.24), ax);
     col = mix(col, vec3(0.3, 0.72, 0.42), az * (1.0 - ax));
     a = max(a, max(ax, az) * 0.34);
-    gl_FragColor = vec4(col, a * vis);
+    gl_FragColor = vec4(col, a * vis * uOn);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+
   }`;
 
-function buildFloor(palette, fade) {
+export function buildFloor(palette, fade) {
   const uniforms = {
     uLine: { value: palette.line.clone() },
     uCursor: { value: V2(99, 99) },
     uRipple: { value: V3(0, 0, 1) },
     uReveal: { value: 0 },
     uFade: { value: fade },
+    uOn: { value: 1 },
   };
-  const plane = () => new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2);
+  const plane = () => new THREE.PlaneGeometry(70, 70).rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(plane(), new THREE.ShaderMaterial({ uniforms, vertexShader: FLOOR_VERTEX, fragmentShader: FLOOR_FRAGMENT, transparent: true, depthWrite: false }));
   mesh.position.y = FLOOR + 0.002;
   const shadow = new THREE.Mesh(plane(), new THREE.ShadowMaterial({ opacity: 0.5, color: '#010307' }));
@@ -466,99 +589,8 @@ function buildFloor(palette, fade) {
   return { mesh: group, uniforms, shadow };
 }
 
-const raycaster = new THREE.Raycaster();
-const ground = new THREE.Plane(V3(0, 1, 0), -FLOOR);
-const hit = V3(0, 0, 0);
-const floorPoint = (p, camera) => {
-  raycaster.setFromCamera(V2(p.x, p.y), camera);
-  return raycaster.ray.intersectPlane(ground, hit);
-};
-
-/**
- * Hero: the plan drawing is inked on the floor, the parts rise out of it in exploded
- * view, then the machine closes up and its rotors start.
- */
-export function heroView({ scene, camera, palette, reduced, lite }) {
-  const clip = new THREE.Plane(V3(0, -1, 0), FLOOR);
-  const drone = buildDrone({ palette, clip, lite });
-  const floor = buildFloor(palette, 13);
-  const lights = addLights(scene, palette, { lite });
-  const rig = new THREE.Group();
-  rig.add(drone.root);
-  scene.add(rig, drone.planLines, floor.mesh);
-
-  let scroll = 0;
-  let opened = false;
-  let blast = 1;
-  let ripple = 1;
-  let distance = 13;
-  const lean = { x: 0, z: 0, yaw: 0 };
-
-  return {
-    resize(w, h) {
-      const narrow = w < 900;
-      distance = narrow ? (w < 560 ? 24.5 : 17) : 14.2;
-      camera.fov = 30;
-      // Shift the picture, not the model: right of the text on desktop, above it on phones.
-      if (narrow) camera.setViewOffset(w, h, 0, h * (w < 560 ? 0.255 : 0.2), w, h);
-      else camera.setViewOffset(w, h, -w * 0.238, h * 0.03, w, h);
-    },
-    setScroll(v) { scroll = v; },
-    press(p) {
-      opened = !opened;
-      const f = floorPoint(p, camera);
-      floor.uniforms.uRipple.value.set(f ? f.x : 0, f ? f.z : 0, 0);
-      ripple = reduced ? 1 : 0;
-    },
-    update(time, dt, pointer) {
-      const t = reduced ? 99 : time;
-      const closeUp = smooth(1.6, 3.4, t);
-      const target = Math.max(1 - closeUp, opened ? 0.92 : 0, smooth(0.08, 0.75, scroll) * 0.95);
-      blast = reduced || t < 3.4 ? target : lerp(blast, target, 1 - Math.exp(-dt * 4));
-      drone.explode(blast);
-      drone.lights(t);
-
-      const solid = smooth(0.55, 2.0, t);
-      clip.constant = lerp(FLOOR, 5, solid);
-      drone.setLines(lerp(0.5, 0, smooth(1.5, 2.9, t)));
-      drone.planLines.geometry.setDrawRange(0, Math.floor((drone.planCount * smooth(0, 1.2, t)) / 2) * 2);
-      drone.planLines.material.opacity = lerp(0.5, 0.13, smooth(1.6, 3.6, t));
-      floor.uniforms.uReveal.value = lerp(0, 24, smooth(0, 1.8, t));
-      floor.shadow.material.opacity = 0.5 * smooth(1.1, 2.4, t);
-
-      const flying = smooth(3.2, 4.8, t) * (1 - smooth(0.05, 0.5, blast));
-      drone.spin(flying * 24, dt);
-
-      const k = 1 - Math.exp(-dt * 3.5);
-      const px = pointer.inside ? pointer.x : 0;
-      const py = pointer.inside ? pointer.y : 0;
-      lean.x = lerp(lean.x, -py * 0.1, k);
-      lean.z = lerp(lean.z, -px * 0.12, k);
-      lean.yaw = lerp(lean.yaw, px * 0.28, k);
-      rig.rotation.set(lean.x * flying, lean.yaw * closeUp, lean.z * flying);
-      rig.position.y = flying * (0.26 + Math.sin(t * 1.3) * 0.045);
-
-      if (pointer.inside && floorPoint(pointer, camera)) floor.uniforms.uCursor.value.set(hit.x, hit.z);
-      ripple = Math.min(1, ripple + dt * 0.75);
-      floor.uniforms.uRipple.value.z = ripple;
-
-      // Starts over the drawing board, settles to a three-quarter view.
-      const swing = smooth(0.4, 3.2, t);
-      const height = lerp(1.35, 0.36, swing);
-      const around = lerp(0.1, 0.52, swing);
-      const r = distance + blast * 1.6;
-      camera.position.set(Math.sin(around) * Math.cos(height) * r, Math.sin(height) * r, Math.cos(around) * Math.cos(height) * r);
-      camera.lookAt(0, lerp(-0.9, -0.25 + blast * 0.35, swing), 0);
-    },
-    setPalette(p) {
-      drone.setPalette(p);
-      lights(p);
-      floor.uniforms.uLine.value.copy(p.line);
-    },
-  };
-}
-
-const padPart = (M) => part('pad', M, null, () => {
+/** The landing pad. It rises out of the floor before touchdown. */
+export const padPart = (M) => part('pad', M, null, () => {
   const ring = (r0, r1, seg) => {
     const s = new THREE.Shape();
     s.absarc(0, 0, r1, 0, TAU);
@@ -573,56 +605,3 @@ const padPart = (M) => part('pad', M, null, () => {
     ['steel', range(24, (i) => cyl(0.022, 0.022, 0.012, 6, Math.cos((i / 24) * TAU + 0.13) * 2.72, 0.006, Math.sin((i / 24) * TAU + 0.13) * 2.72))],
   ];
 });
-
-/** Contact: the same machine comes in and lands on its pad. */
-export function landingView({ scene, camera, palette, reduced, lite }) {
-  const drone = buildDrone({ palette, lite });
-  drone.setLines(0);
-  drone.explode(0);
-  const floor = buildFloor(palette, 8);
-  const lights = addLights(scene, palette, { lite, reach: 4 });
-  const padMaterials = library({ lite });
-  padMaterials.padTop = new THREE.MeshStandardMaterial({ color: '#23262d', roughness: 0.78, metalness: 0.1 });
-  const pad = padPart(padMaterials);
-  pad.position.y = FLOOR + 0.02;
-  floor.mesh.position.y = -0.28;
-  floor.uniforms.uReveal.value = 24;
-  const glow = softDot();
-  const beacons = range(12, (i) => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: palette.line, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
-    s.position.set(Math.cos((i / 12) * TAU) * 2.72, FLOOR + 0.09, Math.sin((i / 12) * TAU) * 2.72);
-    s.scale.setScalar(0.42);
-    return s;
-  });
-  const rig = new THREE.Group();
-  rig.add(drone.root);
-  scene.add(rig, floor.mesh, pad, ...beacons);
-  let start = null;
-
-  return {
-    resize(w, h) {
-      camera.fov = 30;
-      camera.position.set(4.6, 3.9, w / h < 1.15 ? 14.5 : 11.5);
-      camera.lookAt(0, -0.75, 0);
-    },
-    begin() { if (start === null) start = 0; },
-    press() { if (start !== null && start > 6) start = 0; },
-    update(time, dt, pointer) {
-      if (start !== null) start += dt;
-      const t = reduced ? 99 : start ?? 0;
-      const air = (1 - clamp01(t / 3.6)) ** 3;
-      rig.position.set(Math.sin(t * 1.1) * 0.25 * air, 0.02 + air * 2.6, 0);
-      const yaw = pointer.inside ? pointer.x * 0.15 : 0;
-      rig.rotation.set(Math.sin(t * 1.7) * 0.07 * air, lerp(rig.rotation.y, 0.25 + air * 0.9 + yaw, reduced ? 1 : 1 - Math.exp(-dt * 6)), Math.cos(t * 1.3) * 0.07 * air);
-      drone.spin(24 * (1 - smooth(3.2, 5.8, t)), dt);
-      drone.lights(time);
-      beacons.forEach((b, i) => { b.material.opacity = reduced ? 0.8 : 0.22 + 0.78 * Math.max(0, Math.cos(time * 2.2 - (i / 12) * TAU)) ** 3; });
-    },
-    setPalette(p) {
-      drone.setPalette(p);
-      lights(p);
-      floor.uniforms.uLine.value.copy(p.line);
-      beacons.forEach((b) => b.material.color.copy(p.line));
-    },
-  };
-}

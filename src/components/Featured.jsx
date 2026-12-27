@@ -1,12 +1,4 @@
 import React from 'react';
-import Stage3D from './Stage3D';
-
-const loadBoard = () => import('../three/board').then((m) => m.boardView);
-
-const onBoardReady = (view, stage, canvas) => {
-  canvas.addEventListener('click', stage.press);
-  return () => canvas.removeEventListener('click', stage.press);
-};
 
 const featuredData = {
   achievements: [
@@ -126,7 +118,7 @@ const Featured = () => {
           </h2>
           <p className="ft-intro">A snapshot of my key achievements, publications, and ongoing activities.</p>
         </div>
-        <Stage3D load={loadBoard} onReady={onBoardReady} lazy />
+        <div className="slot" data-slot="board" />
         </div>
 
         <div className="ft-columns">

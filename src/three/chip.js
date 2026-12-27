@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { at, box, rbox, cyl, turned, tube, slab, hole, screws, part, range, lerp, smooth, V2, V3 } from './geometry';
+import { at, box, rbox, cyl, turned, tube, slab, hole, screws, part, setGrain, range, lerp, smooth, V2, V3 } from './geometry';
 import { library, circuitBoard, dieFloorplan } from './materials';
-import { addLights } from './stage';
 import { soic, chipCap, group } from './board';
 
 /**
@@ -114,7 +113,8 @@ const LAYERS = [
   }),
 ];
 
-export function chipView({ scene, camera, palette, reduced, lite }) {
+export function chipModel({ palette, lite, reduced }) {
+  setGrain(0.7);
   const M = library({ lite });
   const Physical = lite ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial;
   Object.assign(M, {
@@ -131,52 +131,59 @@ export function chipView({ scene, camera, palette, reduced, lite }) {
     stack.add(layer);
     return layer;
   });
-  // A thin light under the selected layer, in place of an outline
-  const halo = new THREE.PointLight(palette.glow, 0, 4, 1.6);
-  stack.add(halo);
+  // The selected layer is lit from beside it; the light itself belongs to the scene
+  const lamp = { power: 0, at: V3(0, 0, 0) };
   const rods = new THREE.BufferGeometry().setFromPoints([-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [V3(x * 1.98, -2.3, z * 1.78), V3(x * 1.45, 2.5, z * 1.24)])));
   const rodLines = new THREE.LineSegments(rods, new THREE.LineDashedMaterial({ color: palette.line, transparent: true, opacity: 0.2, dashSize: 0.09, gapSize: 0.07 }));
   rodLines.computeLineDistances();
   stack.add(rodLines);
-  scene.add(stack);
-  const lights = addLights(scene, palette, { lite, reach: 3.8 });
+  const root = new THREE.Group();
+  root.scale.setScalar(1.45);
+  root.position.y = 0.5;
+  root.add(stack);
 
   const slide = layers.map(() => 0);
   const ray = new THREE.Raycaster();
+  const box = new THREE.Box3();
+  const inverse = new THREE.Matrix4();
+  const hit = V3(0, 0, 0);
+  const sizes = layers.map((layer) => layer.userData.solids.reduce((b, { geometry }) => {
+    geometry.computeBoundingBox();
+    return b.union(geometry.boundingBox);
+  }, new THREE.Box3()));
   let active = -1;
-  let open = reduced ? 1 : 0;
-  let target = open;
-  let turn = 0;
 
   return {
-    resize(w, h) {
-      camera.fov = 28;
-      const fit = Math.max(1.0, 0.98 / (w / h));
-      camera.position.set(7.0 * fit, 5.6 * fit, 9.4 * fit);
-      camera.lookAt(0, -0.1, 0);
-    },
-    setOpen(v) { target = v ? 1 : 0; },
-    setActive(i) { active = i; if (reduced) slide.forEach((_, k) => { slide[k] = k === i ? 1 : 0; }); },
-    pick(p) {
+    root, M, lamp, effects: [rodLines],
+    setActive(i) { active = i; },
+    /** Which layer is under the pointer, or -1. */
+    pick(p, camera) {
       ray.setFromCamera(V2(p.x, p.y), camera);
-      const found = ray.intersectObjects(layers.map((l) => l.children[0]), false)[0];
-      return found ? found.object.parent.userData.index : -1;
-    },
-    update(time, dt, pointer) {
-      if (!reduced) open = lerp(open, target, 1 - Math.exp(-dt * 2.2));
+      let best = -1;
+      let near = Infinity;
       layers.forEach((layer, i) => {
-        slide[i] = reduced ? slide[i] : lerp(slide[i], active === i ? 1 : 0, 1 - Math.exp(-dt * 6));
+        const local = ray.ray.clone().applyMatrix4(inverse.copy(layer.matrixWorld).invert());
+        if (!local.intersectBox(box.copy(sizes[i]), hit)) return;
+        const d = layer.localToWorld(hit).distanceTo(ray.ray.origin);
+        if (d < near) { near = d; best = i; }
+      });
+      return best;
+    },
+    pose({ e = 0, dt = 0, fold = 0 }) {
+      layers.forEach((layer, i) => {
+        slide[i] = lerp(slide[i], active === i && fold < 0.05 ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 6));
         const level = LEVEL[i];
         const packed = [-0.5, -0.3, -0.17, -0.08, 0.02, 0.36][level];
         const spread = [-2.25, -1.5, -0.86, -0.02, 0.5, 1.4][level];
-        layer.position.set(slide[i] * 0.6, lerp(packed, spread, smooth(0, 1, open)) + slide[i] * 0.06, slide[i] * 0.8);
+        layer.position.set(slide[i] * 0.6, lerp(packed, spread, smooth(0, 1, e)) + slide[i] * 0.06, slide[i] * 0.8);
       });
-      const lit = slide.reduce((best, s, i) => (s > slide[best] ? i : best), 0);
-      halo.intensity = slide[lit] * 14;
-      halo.position.copy(layers[lit].position).add(V3(0.9, 0.75, 1.3));
-      turn = lerp(turn, pointer.inside ? pointer.x * 0.25 : 0, 1 - Math.exp(-dt * 3));
-      stack.rotation.y = turn + (reduced ? 0 : Math.sin(time * 0.25) * 0.08);
     },
-    setPalette(p) { lights(p); halo.color.copy(p.glow); rodLines.material.color.copy(p.line); },
+    tick(time, on, e) {
+      const lit = slide.reduce((best, s, i) => (s > slide[best] ? i : best), 0);
+      lamp.power = slide[lit] * 26 * on;
+      root.localToWorld(lamp.at.copy(layers[lit].position).add(V3(0.9, 0.75, 1.3)));
+      rodLines.material.opacity = 0.2 * on * e;
+    },
+    setPalette(p) { rodLines.material.color.copy(p.line); },
   };
 }

@@ -1,5 +1,4 @@
 import React from 'react';
-import Airflow from './Airflow';
 
 const researchExperience = [
   {
@@ -54,16 +53,16 @@ const researchExperience = [
 const Research = () => {
   return (
     <section id="research">
-      <div className="research-tunnel">
-        <Airflow />
-        <div className="section-max section-head reveal">
-          <div className="section-label">Academic Work</div>
-          <h2 className="section-title">
-            Research <span className="grad">Experience</span>
-          </h2>
-        </div>
-      </div>
       <div className="section-max">
+        <div className="head-scene">
+          <div className="section-head reveal">
+            <div className="section-label">Academic Work</div>
+            <h2 className="section-title">
+              Research <span className="grad">Experience</span>
+            </h2>
+          </div>
+          <div className="slot" data-slot="gpu" />
+        </div>
         <div className="research-grid">
           {researchExperience.map((item) => (
             <div

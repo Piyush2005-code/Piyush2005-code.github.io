@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import World, { Passage } from './components/World';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import About from './components/About';
@@ -27,13 +28,19 @@ function App() {
   return (
     <div className="app-container">
       <div id="scroll-progress" aria-hidden="true" />
+      <World />
       <Navbar />
       <Hero />
       <About />
+      <Passage />
       <Featured />
+      <Passage />
       <Research />
+      <Passage />
       <Projects />
+      <Passage />
       <Skills />
+      <Passage />
       <Contact />
       <Footer />
       <ProjectModal />
