@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  at, box, rbox, cyl, turned, slab, stadium, hole, slot, tube, screws, trussPlate, blades, loft, airfoil, mirrorZ,
+  at, box, rbox, cyl, turned, slab, stadium, hole, slot, tube, screws, trussPlate, blades, mirrorZ,
   part, setGrain, range, lerp, smooth, clamp01, V2, V3, TAU,
 } from './geometry';
 import { library } from './materials';
@@ -258,38 +258,7 @@ const rotor = (M, line, mirrored) => part(`rotor-${mirrored ? 'l' : 'r'}`, M, li
   ];
 });
 
-/* ── The upgrade: ducts, second rotors, struts, lidar, armour ──────────── */
-
-const DUCT = 1.27;
-const duct = (M, line) => part('duct', M, line, () => {
-  const arc = (r, a0, a1, y) => range(9, (i) => { const a = lerp(a0, a1, i / 8); return [REACH + Math.cos(a) * r, y, Math.sin(a) * r]; });
-  const stators = range(5, (k) => {
-    const a = (k / 5) * TAU + Math.PI;
-    return loft(range(6, (i) => {
-      const r = lerp(0.2, DUCT, i / 5);
-      const chord = lerp(0.13, 0.09, i / 5);
-      return airfoil(0.2, 0.05, 7).map(([u, v]) => {
-        const w = v * chord;
-        return [REACH + Math.cos(a) * r - Math.sin(a) * w, -0.02 - u * chord, Math.sin(a) * r + Math.cos(a) * w];
-      });
-    }), 0.8);
-  });
-  const joints = range(10, (k) => {
-    const a = (k / 10) * TAU;
-    return rbox(0.05, 0.25, 0.1, REACH + Math.cos(a) * (DUCT + 0.055), 0.22, Math.sin(a) * (DUCT + 0.055), 0, -a, 0, 0.012);
-  });
-  const bolts = screws(0.016, range(20, (k) => {
-    const a = (Math.floor(k / 2) / 10) * TAU + (k % 2 ? 0.024 : -0.024);
-    return [REACH + Math.cos(a) * (DUCT + 0.045), 0.343, Math.sin(a) * (DUCT + 0.045)];
-  }));
-  return [
-    ['weave', [turned([[DUCT, 0.36], [DUCT - 0.012, 0.33], [DUCT - 0.012, 0.1], [DUCT + 0.004, 0.08], [DUCT + 0.03, 0.09], [DUCT + 0.045, 0.2], [DUCT + 0.045, 0.32], [DUCT + 0.03, 0.36], [DUCT, 0.36]], 72, REACH, 0, 0)]],
-    ['canopy', [turned([[DUCT - 0.004, 0.355], [DUCT + 0.012, 0.38], [DUCT + 0.034, 0.38], [DUCT + 0.05, 0.35], [DUCT - 0.004, 0.355]], 72, REACH, 0, 0)]],
-    ['nylon', [...stators, ...joints], false],
-    ['steel', bolts.steel], ['dark', bolts.dark],
-    ['neon', [0.4, 3.54].map((a) => tube(arc(DUCT + 0.054, a, a + 0.95, 0.15), 0.011, 30, 6))],
-  ];
-});
+/* ── The upgrade: second rotors, struts, lidar, armour ──────────── */
 
 const escPack = (M, line) => part('esc-pack', M, line, () => [
   ['black', [rbox(0.46, 0.06, 0.17, 1.62, 0.235, 0, 0, 0, -0.026, 0.014)]],
@@ -446,7 +415,6 @@ export function droneModel({ palette, lite }) {
     add(limb, arm(M, L), O, out(0), 0.3);
     add(limb, escPack(M, L), O, out(0.3), 0.4);
     add(limb, armour(M, L), O, out(0.62), 0.6);
-    add(limb, duct(M, L), O, V3(1.0, 0.2, 0), 0.7);
     const spin = (y, blastY, order, under) => {
       const seat = add(limb, new THREE.Group(), V3(REACH, y, 0), out(blastY), order);
       if (under) seat.rotation.x = Math.PI;
@@ -467,8 +435,12 @@ export function droneModel({ palette, lite }) {
     spin(-0.2, -1.3, 0.9, true).add(low);
     props.push({ part: top, bell, dir, phase: 0.5 + i * 1.3 }, { part: low, bell: bell2, dir, phase: 1.1 + i });
     const lampColour = Math.sin(a) > 0 ? 'ledGreen' : 'ledRed';
-    const lamp = part(lampColour, M, null, () => [[lampColour, [rbox(0.03, 0.05, 0.16, REACH + DUCT + 0.075, 0.24, 0, 0, 0, 0, 0.008)]], ['black', [rbox(0.03, 0.08, 0.2, REACH + DUCT + 0.058, 0.24, 0, 0, 0, 0, 0.01)]]]);
-    add(limb, lamp, O, V3(1.0, 0.2, 0), 0.7);
+    // Navigation light on the tip of the motor mount
+    const lamp = part(lampColour, M, null, () => [
+      [lampColour, [rbox(0.03, 0.045, 0.13, REACH + 0.285, 0.105, 0, 0, 0, 0, 0.008)]],
+      ['black', [rbox(0.05, 0.07, 0.17, REACH + 0.258, 0.105, 0, 0, 0, 0, 0.01)]],
+    ]);
+    add(limb, lamp, O, out(0), 0.3);
 
     const legSeat = new THREE.Group();
     legSeat.position.copy(KNEE);
