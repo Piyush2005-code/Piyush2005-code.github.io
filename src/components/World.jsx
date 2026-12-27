@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import Lenis from 'lenis';
 
-const NAMES = { drone: 'Quadcopter', board: 'Flight controller', gpu: 'GPU', wing: 'STOL wing', chip: 'Accelerator' };
+const NAMES = { drone: 'Quadcopter', board: 'Flight controller', gpu: 'GPU', wing: 'STOL wing', chip: 'Accelerator', arm: 'Robotic arm', engine: 'Jet engine', reactor: 'JARVIS core' };
 
 /**
  * The 3D machine behind the whole page. It sits on one fixed canvas, moves between the
@@ -161,5 +161,14 @@ const World = () => {
 
 /** The stretch of scrolling in which one machine becomes the next. */
 export const Passage = () => <div className="passage" aria-hidden="true" />;
+
+/** A machine with the whole screen to itself, between two sections. */
+export const Showcase = ({ name }) => (
+  <>
+    <div className="passage passage--short" aria-hidden="true" />
+    <div className="showcase" data-slot={name} aria-hidden="true" />
+    <div className="passage passage--short" aria-hidden="true" />
+  </>
+);
 
 export default World;

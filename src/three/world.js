@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { readPalette, studio, addLights } from './stage';
 import { assemble, link } from './assembly';
+import { CHANGES } from './timeline';
 import { droneModel, buildFloor, padPart, FLOOR } from './drone';
 import { library, softDot } from './materials';
 import { clamp01, lerp, smooth, range, seeded, V2, V3, TAU } from './geometry';
@@ -135,9 +136,13 @@ export function createWorld(canvas, { getTimeline, onChange }) {
   const links = [];
   // Which side of the machine starts to change first, one direction per transformation
   const WAVES = [
-    (p) => -Math.hypot(p.x, p.z), (p) => p.x + p.z * 0.4, (p) => -p.x + p.y * 0.5, (p) => p.x * 0.8 - p.y, (p) => p.y + Math.hypot(p.x, p.z) * 0.4,
+    (p) => -Math.hypot(p.x, p.z), (p) => p.x + p.z * 0.4, (p) => -p.y + p.x * 0.3, (p) => -p.x + p.y * 0.5,
+    (p) => p.x + p.y * 0.3, (p) => p.x * 0.8 - p.y, (p) => Math.hypot(p.x, p.y, p.z), (p) => p.y + Math.hypot(p.x, p.z) * 0.4,
   ];
-  const pairUp = (i, a, b) => {
+  const LAST = CHANGES.length - 1;
+  const pairUp = (i) => {
+    const [a, b] = CHANGES[i].map((name) => models[name]);
+    if (links[i] || !a || !b) return;
     a.pose({ e: 0, fold: 1 });
     b.pose({ e: 0, fold: 1 });
     links[i] = link(a.solid, b.solid, WAVES[i]);
@@ -174,7 +179,7 @@ export function createWorld(canvas, { getTimeline, onChange }) {
   /* ── State ── */
   const pointer = { x: 0, y: 0, inside: false };
   const lean = { x: 0, y: 0, roll: 0 };
-  const extra = { drone: 0, board: 0, gpu: 0, wing: 0, chip: 0 };
+  const extra = {};
   const toggled = {};
   let elapsed = 0;
   let intro = reduced ? 1 : 0;
@@ -211,14 +216,20 @@ export function createWorld(canvas, { getTimeline, onChange }) {
     shownT.t = Math.abs(shownT.t - t) < 0.0005 ? t : lerp(shownT.t, t, ease(14));
     t = shownT.t;
     if (!links[c.i]) t = 0; // still loading: the previous machine simply stays
+    // Opened far down the page before everything is built: only the empty studio for a moment
     const A = models[c.a];
+    if (!A) {
+      Object.values(models).forEach((m) => { m.holder.visible = false; });
+      drone.plan.visible = false; pad.visible = false; sparks.mesh.visible = false; floor.mesh.visible = false;
+      return;
+    }
     const B = links[c.i] ? models[c.b] : null;
     const busy = t > 0.001 && t < 0.999;
     const bump = busy ? Math.sin(t * Math.PI) : 0;
     const swap = clamp01((t - 0.14) / 0.72);
 
     const f = line.frame(scroll);
-    const landing = c.i === 4 && t > 0.999;
+    const landing = c.i === LAST && t > 0.999;
     if (!landing) settle = null; else settle = settle === null ? 0 : settle + dt;
     const down = landing ? (reduced ? 1 : smooth(0, 2.6, settle)) : 0;
 
@@ -232,21 +243,21 @@ export function createWorld(canvas, { getTimeline, onChange }) {
       const formed = side ? smooth(0.62, 1, t) : 1 - smooth(0, 0.4, t);
       const on = side ? smooth(0.93, 1, t) : 1 - smooth(0, 0.09, t);
       const stage = side ? c.i + 1 : c.i;
-      const auto = stage === 5 ? 0 : line.open(scroll, stage);
-      extra[m.name] = lerp(extra[m.name], toggled[m.name] ? 1 : 0, ease(3.5));
+      const auto = stage === LAST + 1 ? 0 : line.open(scroll, stage);
+      extra[m.name] = lerp(extra[m.name] || 0, toggled[m.name] ? 1 : 0, ease(3.5));
       const e = clamp01(Math.abs(auto - extra[m.name])) * formed;
       m.open = e;
       m.holder.visible = true;
       m.pose({ e, fold: 1 - formed, dt });
       const power = m.name === 'drone'
-        ? lerp(7, 24, 1 - smooth(0.1, 0.5, e)) * flying * formed * (1 - smooth(0.9, 1, down)) : (m.name === 'gpu' ? 9 : 16) * formed;
+        ? lerp(7, 24, 1 - smooth(0.1, 0.5, e)) * flying * formed * (1 - smooth(0.9, 1, down)) : (m.name === 'gpu' || m.name === 'engine' ? 9 : 16) * formed;
       m.spin?.(reduced ? 0 : power, dt, time);
       m.tick?.(time, on, e, dt);
       m.effects?.forEach((o) => { o.visible = on > 0.01; });
 
       if (m.name === 'drone') {
         const air = (1 - e) * formed * flying;
-        const hover = stage === 5 ? (1 - down) * 1.5 * formed : air * 0.28;
+        const hover = stage === LAST + 1 ? (1 - down) * 1.5 * formed : air * 0.28;
         m.root.position.y = hover + (reduced ? 0 : Math.sin(time * 1.3) * 0.05 * air * (1 - down));
         const bank = air * (1 - down);
         m.root.rotation.set((-lean.y * 0.16 + speed * 0.09) * bank, lean.x * 0.25 * formed, (-lean.x * 0.2) * bank);
@@ -281,7 +292,7 @@ export function createWorld(canvas, { getTimeline, onChange }) {
     drone.plan.visible = early > 0.01 && f.floor > 0.01;
     drone.plan.geometry.setDrawRange(0, Math.floor((drone.plan.userData.count * smooth(0, 0.42, intro)) / 2) * 2);
     drone.plan.material.opacity = lerp(0.55, 0.12, smooth(0.5, 1, intro)) * early * f.floor;
-    const padUp = c.i === 4 ? smooth(0.86, 1, t) : 0;
+    const padUp = c.i === LAST ? smooth(0.86, 1, t) : 0;
     pad.visible = padUp > 0.01;
     pad.scale.setScalar(Math.max(0.001, padUp));
     pad.position.y = FLOOR + 0.02 - (1 - padUp) * 0.4;
@@ -378,15 +389,18 @@ export function createWorld(canvas, { getTimeline, onChange }) {
     },
     pick: () => (world.current === 'chip' && world.formed ? models.chip.pick(pointer, camera) : -1),
     setActive(i) { models.chip?.setActive(i); },
-    /** Builds the other machines one at a time, in idle moments, before they are needed. */
+    /** Builds the other machines one at a time, in idle moments, nearest to the reader first. */
     async load() {
       const steps = [
-        ['board', () => import('./board').then((m) => m.boardModel)], ['gpu', () => import('./gpu').then((m) => m.gpuModel)],
-        ['wing', () => import('./wing').then((m) => m.wingModel)], ['chip', () => import('./chip').then((m) => m.chipModel)],
+        ['board', () => import('./board').then((m) => m.boardModel)], ['arm', () => import('./arm').then((m) => m.armModel)],
+        ['gpu', () => import('./gpu').then((m) => m.gpuModel)], ['engine', () => import('./engine').then((m) => m.engineModel)],
+        ['wing', () => import('./wing').then((m) => m.wingModel)], ['reactor', () => import('./reactor').then((m) => m.reactorModel)],
+        ['chip', () => import('./chip').then((m) => m.chipModel)],
       ];
-      let previous = drone;
-      for (let i = 0; i < steps.length; i += 1) {
-        const [name, get] = steps[i];
+      while (steps.length) {
+        const now = getTimeline()?.change(window.scrollY).i ?? 0;
+        const away = ([name]) => { const at = CHANGES.findIndex(([, b]) => b === name); return Math.min(Math.abs(at - now), Math.abs(at + 1 - now)); };
+        const [name, get] = steps.splice(steps.reduce((best, s, i) => (away(s) < away(steps[best]) ? i : best), 0), 1)[0];
         const make = await get();
         await idle();
         if (world.disposed) return;
@@ -395,11 +409,8 @@ export function createWorld(canvas, { getTimeline, onChange }) {
         warm(m);
         await idle();
         if (world.disposed) return;
-        pairUp(i, previous, m);
-        previous = m;
+        CHANGES.forEach((_, i) => pairUp(i));
       }
-      await idle();
-      pairUp(4, previous, drone);
       world.ready = true;
     },
     recolour() {

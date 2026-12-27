@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import World, { Passage } from './components/World';
+import World, { Passage, Showcase } from './components/World';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import About from './components/About';
@@ -34,11 +34,11 @@ function App() {
       <About />
       <Passage />
       <Featured />
-      <Passage />
+      <Showcase name="arm" />
       <Research />
-      <Passage />
+      <Showcase name="engine" />
       <Projects />
-      <Passage />
+      <Showcase name="reactor" />
       <Skills />
       <Passage />
       <Contact />

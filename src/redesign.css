@@ -42,8 +42,10 @@ html.lenis-stopped { overflow: clip; }
 body::before { display: none; }
 #root section, #root footer { background: none; }
 .passage { position: relative; height: 150vh; }
+.passage--short { height: 105vh; }
+.showcase { height: 140vh; }
 [data-slot] { cursor: pointer; }
-.no-3d #world, .no-3d .passage, .no-3d .slot, .no-3d .about-slot, .no-3d .landing-stage { display: none; }
+.no-3d #world, .no-3d .passage, .no-3d .showcase, .no-3d .slot, .no-3d .about-slot, .no-3d .landing-stage { display: none; }
 
 /* Names the transformation while it runs */
 .morph-hud {
@@ -238,6 +240,7 @@ body::before { display: none; }
 @media (max-width: 900px) {
   section:not(#hero) { padding-top: 6.5rem; }
   .passage { height: 120vh; }
+  .passage--short { height: 95vh; }
   .morph-hud, .morph-hud.is-on { left: 1.5rem; bottom: 1.6rem; font-size: 0.7rem; gap: 0.8rem; transform: none; }
   .about-slot { height: 40svh; margin: 0 -1.5rem; }
   .about-grid { gap: 3rem; }
