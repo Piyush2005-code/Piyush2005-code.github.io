@@ -7,6 +7,7 @@ import Featured from './components/Featured';
 import Research from './components/Research';
 import Projects from './components/Projects';
 import Skills from './components/Skills';
+import Github from './components/Github';
 import Contact from './components/Contact';
 import Footer from './components/Footer';
 import ProjectModal from './components/ProjectModal';
@@ -34,12 +35,14 @@ function App() {
       <About />
       <Passage />
       <Featured />
-      <Showcase name="arm" />
+      <Passage />
       <Research />
-      <Showcase name="engine" />
+      <Showcase name="arm" />
       <Projects />
-      <Showcase name="reactor" />
+      <Passage />
       <Skills />
+      <Passage />
+      <Github />
       <Passage />
       <Contact />
       <Footer />

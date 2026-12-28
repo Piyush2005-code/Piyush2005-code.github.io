@@ -15,6 +15,11 @@ const idle = () => new Promise((done) => {
   else setTimeout(done, 120);
 });
 
+/** The bot stands on the real contribution graph; give its data a moment to arrive. */
+const contributions = async () => {
+  for (let i = 0; i < 25 && !window.contributionLevels; i += 1) await new Promise((done) => { setTimeout(done, 100); });
+};
+
 /** Soft studio light behind the machine; follows it around the screen. */
 function backdrop() {
   const uniforms = { uAt: { value: V2(0.5, 0.5) }, uAspect: { value: 1.6 }, uPower: { value: 1 }, uSize: { value: 0.6 }, uGlow: { value: new THREE.Color() }, uHeat: { value: 0 } };
@@ -136,8 +141,8 @@ export function createWorld(canvas, { getTimeline, onChange }) {
   const links = [];
   // Which side of the machine starts to change first, one direction per transformation
   const WAVES = [
-    (p) => -Math.hypot(p.x, p.z), (p) => p.x + p.z * 0.4, (p) => -p.y + p.x * 0.3, (p) => -p.x + p.y * 0.5,
-    (p) => p.x + p.y * 0.3, (p) => p.x * 0.8 - p.y, (p) => Math.hypot(p.x, p.y, p.z), (p) => p.y + Math.hypot(p.x, p.z) * 0.4,
+    (p) => -Math.hypot(p.x, p.z), (p) => p.y + p.x * 0.3, (p) => p.x + p.z * 0.4, (p) => -p.y + p.x * 0.3,
+    (p) => p.x * 0.8 - p.y, (p) => Math.hypot(p.x, p.y, p.z), (p) => p.y + Math.hypot(p.x, p.z) * 0.4,
   ];
   const LAST = CHANGES.length - 1;
   const pairUp = (i) => {
@@ -250,7 +255,7 @@ export function createWorld(canvas, { getTimeline, onChange }) {
       m.holder.visible = true;
       m.pose({ e, fold: 1 - formed, dt });
       const power = m.name === 'drone'
-        ? lerp(7, 24, 1 - smooth(0.1, 0.5, e)) * flying * formed * (1 - smooth(0.9, 1, down)) : (m.name === 'gpu' || m.name === 'engine' ? 9 : 16) * formed;
+        ? lerp(7, 24, 1 - smooth(0.1, 0.5, e)) * flying * formed * (1 - smooth(0.9, 1, down)) : (m.name === 'gpu' ? 9 : 16) * formed;
       m.spin?.(reduced ? 0 : power, dt, time);
       m.tick?.(time, on, e, dt);
       m.effects?.forEach((o) => { o.visible = on > 0.01; });
@@ -263,6 +268,7 @@ export function createWorld(canvas, { getTimeline, onChange }) {
         m.root.rotation.set((-lean.y * 0.16 + speed * 0.09) * bank, lean.x * 0.25 * formed, (-lean.x * 0.2) * bank);
         m.look(pointer.x, pointer.y);
       } else {
+        m.look?.(pointer.x, pointer.y);
         m.root.rotation.set(0, Math.sin(time * 0.3) * 0.05 * formed, 0);
       }
       m.solid.sync();
@@ -392,10 +398,9 @@ export function createWorld(canvas, { getTimeline, onChange }) {
     /** Builds the other machines one at a time, in idle moments, nearest to the reader first. */
     async load() {
       const steps = [
-        ['board', () => import('./board').then((m) => m.boardModel)], ['arm', () => import('./arm').then((m) => m.armModel)],
-        ['gpu', () => import('./gpu').then((m) => m.gpuModel)], ['engine', () => import('./engine').then((m) => m.engineModel)],
-        ['wing', () => import('./wing').then((m) => m.wingModel)], ['reactor', () => import('./reactor').then((m) => m.reactorModel)],
-        ['chip', () => import('./chip').then((m) => m.chipModel)],
+        ['trophy', () => import('./trophy').then((m) => m.trophyModel)], ['gpu', () => import('./gpu').then((m) => m.gpuModel)],
+        ['arm', () => import('./arm').then((m) => m.armModel)], ['laptop', () => import('./laptop').then((m) => m.laptopModel)],
+        ['chip', () => import('./chip').then((m) => m.chipModel)], ['bot', async () => { const m = await import('./bot'); await contributions(); return m.botModel; }],
       ];
       while (steps.length) {
         const now = getTimeline()?.change(window.scrollY).i ?? 0;

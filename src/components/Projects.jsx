@@ -16,7 +16,7 @@ const Projects = () => (
         <div className="section-label">Featured Work</div>
         <h2 className="section-title">Projects</h2>
       </div>
-      <div className="slot" data-slot="wing" />
+      <div className="slot" data-slot="laptop" />
       </div>
 
       <div className="proj-filter-bar reveal" id="proj-filter-bar">

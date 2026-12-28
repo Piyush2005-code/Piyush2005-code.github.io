@@ -21,24 +21,23 @@ const place = (el) => {
 const VIEWS = {
   hero: { az: 0.52, el: 0.36, w: 8.7, h: 5.2, y: 0.02, floor: 1 },
   about: { az: 0.95, el: 0.2, w: 10.4, h: 7.6, y: 0.75, floor: 0.35 },
-  board: { az: -0.32, el: 0.62, w: 7.4, h: 6.1, y: -0.35, floor: 0 },
+  trophy: { az: 0.36, el: 0.17, w: 6.7, h: 6.1, y: 0.5, floor: 0.5 },
   arm: { az: 0.35, el: 0.2, w: 6.6, h: 4.3, y: -0.3, floor: 1, sweep: 0.75 },
   gpu: { az: 0.42, el: 0.5, w: 8.9, h: 6.6, y: 0.75, floor: 0 },
-  engine: { az: -0.5, el: 0.2, w: 8.4, h: 7.0, y: 0.95, floor: 0.7, sweep: 0.9 },
-  wing: { az: 1.18, el: 0.4, w: 6.5, h: 4.3, y: -0.2, floor: 0 },
-  reactor: { az: 0.35, el: 0.24, w: 6.4, h: 4.9, y: 0.0, floor: 0.9, sweep: -0.7 },
+  laptop: { az: 0.42, el: 0.3, w: 6.6, h: 5.7, y: 0.3, floor: 0 },
   chip: { az: 0.64, el: 0.45, w: 8.2, h: 9.3, y: 0.05, floor: 0 },
+  bot: { az: -0.32, el: 0.2, w: 7.2, h: 5.9, y: 0.3, floor: 0.5 },
   landing: { az: 0.38, el: 0.33, w: 9.0, h: 6.2, y: -0.55, floor: 0.7 },
 };
 // Slot on the page and the model shown there, in page order. One `.passage` between each pair after the first.
 const STAGES = [
-  ['hero', 'drone'], ['about', 'drone'], ['board', 'board'], ['arm', 'arm'], ['gpu', 'gpu'], ['engine', 'engine'],
-  ['wing', 'wing'], ['reactor', 'reactor'], ['chip', 'chip'], ['landing', 'drone'],
+  ['hero', 'drone'], ['about', 'drone'], ['trophy', 'trophy'], ['gpu', 'gpu'], ['arm', 'arm'], ['laptop', 'laptop'],
+  ['chip', 'chip'], ['bot', 'bot'], ['landing', 'drone'],
 ];
 /** Every transformation, as [from, to] model names. */
 export const CHANGES = STAGES.slice(2).map(([, b], i) => [STAGES[i + 1][1], b]);
 // How far the camera swings, and how the change sweeps through the model, per transformation
-const SWING = [0.75, -0.8, 0.8, -0.8, 0.9, -0.85, 0.85, 0.8];
+const SWING = [0.75, -0.8, 0.8, -0.8, 0.85, -0.8, 0.8];
 
 export function buildTimeline() {
   const vw = document.documentElement.clientWidth;

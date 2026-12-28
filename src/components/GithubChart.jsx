@@ -33,6 +33,10 @@ export default function GithubChart() {
       .then(r => r.json())
       .then(data => {
         const contributions = data.contributions || [];
+        // The 3D bot stands on this same graph; see three/bot.js
+        // Whole weeks, so each row of the 3D graph is one weekday, as in the chart
+        const spare = contributions.length ? 6 - new Date(contributions[contributions.length - 1].date + 'T00:00:00').getDay() : 0;
+        window.contributionLevels = [...contributions.map((c) => c.level), ...new Array(spare).fill(0)];
         setCells(contributions);
         setWeeks(groupByWeek(contributions));
         setTotal(data.total?.lastYear ?? contributions.reduce((s, c) => s + c.count, 0));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { at, box, rbox, cyl, turned, slab, hole, screws, part, setGrain, range, seeded } from './geometry';
-import { library, circuitBoard, chipTop } from './materials';
+import { at, box, rbox, cyl, turned, slab, hole, screws, part, range, seeded } from './geometry';
+import { circuitBoard, chipTop } from './materials';
 
 /** Small surface-mount parts, returned as [materialName, geometry] pairs. */
 const chipCap = (x, z, turn, s = 1, body = 'tan') => [
@@ -125,7 +125,7 @@ const boardMaterials = (M) => Object.assign(M, {
   pcb2: new THREE.MeshStandardMaterial({ map: circuitBoard('esc', { base: '#0f1114', trace: '#2a2a26', density: 120, seed: 31 }), roughness: 0.45, metalness: 0.25 }),
 });
 
-/** The flight-controller stack. Used close up in Activities & Achievements and, scaled down, inside the drone. */
+/** The flight-controller stack. It sits, scaled down, inside the drone. */
 export function buildStack(M, line) {
   boardMaterials(M);
   const root = new THREE.Group();
@@ -156,7 +156,6 @@ export function buildStack(M, line) {
 
 /**
  * Light running along wires. `paths` are lists of [x, y, z]; `on` fades the whole set.
- * Shared by the flight controller and the GPU.
  */
 export function pulses(palette, paths, { radius = 0.014, speed = 0.45, tail = 5 } = {}) {
   const uniforms = { uColor: { value: palette.line.clone() }, uTime: { value: 0 }, uOn: { value: 0 } };
@@ -179,31 +178,6 @@ export function pulses(palette, paths, { radius = 0.014, speed = 0.45, tail = 5 
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   return { mesh, uniforms };
-}
-
-export function boardModel({ palette, lite }) {
-  setGrain(0.5);
-  const M = library({ lite });
-  const stack = buildStack(M, null);
-  const root = new THREE.Group();
-  root.scale.setScalar(1.75);
-  root.add(stack.root);
-  const Y = 0.083;
-  const wires = pulses(palette, [
-    [[0.6, 0.1], [0.72, 0.22], [0.72, 0.56], [1.08, 0.92], [1.44, 0.92]],
-    [[-0.6, 0.2], [-0.74, 0.2], [-1.18, 0.64], [-1.46, 0.64]],
-    [[0.2, -0.6], [0.2, -0.84], [0.42, -1.06], [0.42, -1.46]],
-    [[-0.3, -0.6], [-0.3, -1.12], [-0.1, -1.32], [-0.1, -1.46]],
-    [[-0.1, 0.6], [-0.1, 0.72], [-0.02, 0.8], [-0.02, 1.46]],
-    [[-0.6, -0.3], [-0.72, -0.42], [-1.2, -0.42], [-1.46, -0.42]],
-  ].map((path) => path.map(([x, z]) => [x, Y, z])));
-  root.add(wires.mesh);
-  return {
-    root, M, effects: [wires.mesh],
-    pose({ e = 0 }) { stack.explode(e); },
-    tick(time, on) { wires.uniforms.uTime.value = time; wires.uniforms.uOn.value = on; },
-    setPalette(p) { wires.uniforms.uColor.value.copy(p.line); },
-  };
 }
 
 export { soic, chipCap, group };

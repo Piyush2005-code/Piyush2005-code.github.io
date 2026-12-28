@@ -118,7 +118,7 @@ const Featured = () => {
           </h2>
           <p className="ft-intro">A snapshot of my key achievements, publications, and ongoing activities.</p>
         </div>
-        <div className="slot" data-slot="board" />
+        <div className="slot" data-slot="trophy" />
         </div>
 
         <div className="ft-columns">

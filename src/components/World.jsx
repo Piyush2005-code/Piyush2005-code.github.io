@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import Lenis from 'lenis';
 
-const NAMES = { drone: 'Quadcopter', board: 'Flight controller', gpu: 'GPU', wing: 'STOL wing', chip: 'Accelerator', arm: 'Robotic arm', engine: 'Jet engine', reactor: 'JARVIS core' };
+const NAMES = { drone: 'Quadcopter', trophy: 'Trophy', gpu: 'GPU', arm: 'Robotic arm', laptop: 'Laptop', chip: 'Accelerator', bot: 'Pilot bot' };
 
 /**
  * The 3D machine behind the whole page. It sits on one fixed canvas, moves between the

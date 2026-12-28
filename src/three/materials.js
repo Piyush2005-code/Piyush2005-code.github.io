@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { seeded } from './geometry';
 
 const textures = new Map();
-const paint = (key, w, h, draw, { srgb = true, repeat } = {}) => {
+export const paint = (key, w, h, draw, { srgb = true, repeat } = {}) => {
   if (!textures.has(key)) {
     const c = document.createElement('canvas');
     c.width = w;

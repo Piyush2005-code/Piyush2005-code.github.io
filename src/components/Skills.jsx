@@ -1,5 +1,4 @@
 import React from 'react';
-import GithubChart from './GithubChart';
 
 const Skills = () => {
   return (
@@ -122,14 +121,6 @@ const Skills = () => {
           <span className="coursework-pill">Probability & Stochastic Processes</span>
           <span className="coursework-pill">Pattern Recognition & Machine Learning</span>
         </div>
-      </div>
-
-      <div className="github-activity reveal" style={{ marginTop: '2.5rem' }}>
-        <div className="gh-section-header">
-          <div className="section-label">Open Source Activity</div>
-          <h3 className="gh-section-title">Contribution <span className="grad">History</span></h3>
-        </div>
-        <GithubChart />
       </div>
 
     </div>

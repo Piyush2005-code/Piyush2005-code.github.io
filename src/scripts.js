@@ -64,7 +64,7 @@ export function initPortfolioScripts() {
     handleScroll();
 
     // ── ACTIVE NAV SECTION ──
-    const sectionIds = ['about', 'featured', 'research', 'projects', 'skills', 'contact'];
+    const sectionIds = ['about', 'featured', 'research', 'projects', 'skills', 'github', 'contact'];
     const navSectionLinks = document.querySelectorAll('.nav-links a[href^="#"], .nav-mobile a[href^="#"]');
     const sectionObserver = new IntersectionObserver(entries => {
       entries.forEach(entry => {
@@ -1089,7 +1089,7 @@ Personal Project. Complete design and development of a custom quadcopter with de
         if (cmd === 'help') {
           const helpText = `Available Commands:
   resume         Open my resume in a new tab
-  scroll <sec>   Scroll to page section (about, research, projects, skills, contact)
+  scroll <sec>   Scroll to page section (about, research, projects, skills, github, contact)
   open <item>    Open project details or resume (e.g. open unikernel, open resume)
   social <plt>   Open external profile in new tab (github, linkedin, scholar, email)
   tmux           Toggle tiling window workspace layout (split panes)
@@ -1271,11 +1271,11 @@ Available themes: ${validThemes.join(', ')}`, "term-out-info");
 
         if (cmd === 'scroll' || cmd === 'goto') {
           const target = args[0] ? args[0].toLowerCase() : '';
-          const validSections = ['hero', 'about', 'research', 'projects', 'skills', 'contact'];
+          const validSections = ['hero', 'about', 'research', 'projects', 'skills', 'github', 'contact'];
           
           if (!target) {
             writeLine(`Usage: scroll <section>
-Available sections: hero, about, research, projects, skills, contact`, "term-out-info");
+Available sections: hero, about, research, projects, skills, github, contact`, "term-out-info");
             return;
           }
           
@@ -1292,7 +1292,7 @@ Available sections: hero, about, research, projects, skills, contact`, "term-out
             }
           } else {
             writeLine(`scroll: unknown section '${target}'.
-Available: hero, about, research, projects, skills, contact`, "term-out-error");
+Available: hero, about, research, projects, skills, github, contact`, "term-out-error");
           }
           return;
         }
