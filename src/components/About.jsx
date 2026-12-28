@@ -15,7 +15,7 @@ const About = () => {
                 <span className="portrait-corner bl"></span>
                 <span className="portrait-corner br"></span>
                 <span className="portrait-frame">
-                  <img src="/Portrait.png" alt="Piyush Singh Bhati"
+                  <img src="/Portrait.webp" alt="Piyush Singh Bhati"
                     onError={(e) => { e.target.style.minHeight='400px'; e.target.style.background='var(--card2)'; }} />
                   <span className="portrait-chip">
                     <span className="portrait-chip-tag">// Computer Science & Systems</span>
@@ -46,10 +46,13 @@ const About = () => {
             </span>
           </span>
         </button>
+        <div className="about-side">
+        <div className="about-slot" data-slot="about" />
         <div className="about-teaser reveal" style={{ transitionDelay: ".1s" }}>
           <div className="section-label">About Me</div>
           <h2 className="section-title" style={{ marginBottom: "1.5rem" }}>Built on <span className="grad">Computer Science</span></h2>
           <p className="about-teaser-text">CS undergrad at IIT Jodhpur. I like understanding how things actually work — operating systems, compilers, hardware. I've also done research in ML systems, GPU architecture, and scientific computing.</p>
+        </div>
         </div>
       </div>
     </div>

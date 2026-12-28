@@ -4,14 +4,7 @@ const Hero = () => {
   return (
     <>
       <section id="hero">
-    <div className="hero-scanlines"></div>
-    <div className="hero-video-wrap">
-      <video autoPlay loop muted playsInline>
-        <source src="videos/quadcopter-demo.mp4" type="video/mp4" />
-      </video>
-    </div>
-    <div className="hero-orb-1"></div>
-    <div className="hero-orb-2"></div>
+    <div className="hero-slot" data-slot="hero" />
 
     <div className="hero-content">
       <div className="hero-tag">Computer Scientist &nbsp;·&nbsp; IIT Jodhpur &nbsp;·&nbsp; CSE</div>

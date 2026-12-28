@@ -64,7 +64,7 @@ export function initPortfolioScripts() {
     handleScroll();
 
     // ── ACTIVE NAV SECTION ──
-    const sectionIds = ['about', 'research', 'projects', 'skills', 'contact'];
+    const sectionIds = ['about', 'featured', 'research', 'projects', 'skills', 'github', 'contact'];
     const navSectionLinks = document.querySelectorAll('.nav-links a[href^="#"], .nav-mobile a[href^="#"]');
     const sectionObserver = new IntersectionObserver(entries => {
       entries.forEach(entry => {
@@ -75,7 +75,7 @@ export function initPortfolioScripts() {
           });
         }
       });
-    }, { threshold: 0.25, rootMargin: '-80px 0px -55% 0px' });
+    }, { rootMargin: '-45% 0px -55% 0px' });
     sectionIds.forEach(id => {
       const el = document.getElementById(id);
       if (el) sectionObserver.observe(el);
@@ -89,6 +89,7 @@ export function initPortfolioScripts() {
         if (!btn) return;
         const filter = btn.dataset.filter;
         projFilterBar.querySelectorAll('.proj-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelector('.proj-grid')?.classList.toggle('is-filtered', filter !== 'all');
         document.querySelectorAll('.proj-card[data-category]').forEach(card => {
           const cats = card.dataset.category.split(' ');
           card.style.display = (filter === 'all' || cats.includes(filter)) ? '' : 'none';
@@ -147,7 +148,7 @@ export function initPortfolioScripts() {
 
       const sectionId = SECTION_KEYS[e.key];
       if (sectionId && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.glideTo(sectionId);
       }
     });
 
@@ -159,8 +160,13 @@ export function initPortfolioScripts() {
     // ── HAMBURGER ──
     const hamburger = document.getElementById('hamburger');
     const navMobile = document.getElementById('nav-mobile');
-    hamburger.addEventListener('click', () => navMobile.classList.toggle('open'));
-    function closeMobile() { navMobile.classList.remove('open') }
+    hamburger.addEventListener('click', () => {
+      hamburger.setAttribute('aria-expanded', String(navMobile.classList.toggle('open')));
+    });
+    function closeMobile() {
+      navMobile.classList.remove('open');
+      hamburger.setAttribute('aria-expanded', 'false');
+    }
 
     // ── SCROLL REVEAL ──
     const observer = new IntersectionObserver(entries => {
@@ -173,10 +179,28 @@ export function initPortfolioScripts() {
     // ── SMOOTH ANCHOR ──
     document.querySelectorAll('a[href^="#"]').forEach(a => {
       a.addEventListener('click', e => {
-        const t = document.querySelector(a.getAttribute('href'));
-        if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+        const id = a.getAttribute('href').slice(1);
+        if (!id) { if (a.classList.contains('nav-logo')) { e.preventDefault(); window.glideTo('hero'); } return; }
+        const t = document.getElementById(id);
+        if (t) { e.preventDefault(); window.glideTo(t) }
       });
     });
+
+    // ── TIMELINE TRACE ── fills each rail as far as the visitor has read
+    const rails = document.querySelectorAll('.ft-timeline');
+    function traceRails() {
+      const mark = window.innerHeight * 0.62;
+      rails.forEach(rail => {
+        const r = rail.getBoundingClientRect();
+        const done = Math.min(1, Math.max(0, (mark - r.top) / r.height));
+        rail.style.setProperty('--trace', done.toFixed(3));
+        rail.querySelectorAll('.ft-item').forEach(item => {
+          item.classList.toggle('is-passed', item.getBoundingClientRect().top + 12 < mark);
+        });
+      });
+    }
+    window.addEventListener('scroll', traceRails, { passive: true });
+    traceRails();
 
     // ── ABOUT FLASHCARD ──
     const aboutFlashcard = document.getElementById('about-flashcard');
@@ -1065,7 +1089,7 @@ Personal Project. Complete design and development of a custom quadcopter with de
         if (cmd === 'help') {
           const helpText = `Available Commands:
   resume         Open my resume in a new tab
-  scroll <sec>   Scroll to page section (about, research, projects, skills, contact)
+  scroll <sec>   Scroll to page section (about, research, projects, skills, github, contact)
   open <item>    Open project details or resume (e.g. open unikernel, open resume)
   social <plt>   Open external profile in new tab (github, linkedin, scholar, email)
   tmux           Toggle tiling window workspace layout (split panes)
@@ -1247,11 +1271,11 @@ Available themes: ${validThemes.join(', ')}`, "term-out-info");
 
         if (cmd === 'scroll' || cmd === 'goto') {
           const target = args[0] ? args[0].toLowerCase() : '';
-          const validSections = ['hero', 'about', 'research', 'projects', 'skills', 'contact'];
+          const validSections = ['hero', 'about', 'research', 'projects', 'skills', 'github', 'contact'];
           
           if (!target) {
             writeLine(`Usage: scroll <section>
-Available sections: hero, about, research, projects, skills, contact`, "term-out-info");
+Available sections: hero, about, research, projects, skills, github, contact`, "term-out-info");
             return;
           }
           
@@ -1261,14 +1285,14 @@ Available sections: hero, about, research, projects, skills, contact`, "term-out
             if (element) {
               setTimeout(() => {
                 closeTerminalWidget();
-                element.scrollIntoView({ behavior: 'smooth' });
+                window.glideTo(element);
               }, 400);
             } else {
               writeLine(`Error: Section element #${target} not found on page.`, "term-out-error");
             }
           } else {
             writeLine(`scroll: unknown section '${target}'.
-Available: hero, about, research, projects, skills, contact`, "term-out-error");
+Available: hero, about, research, projects, skills, github, contact`, "term-out-error");
           }
           return;
         }

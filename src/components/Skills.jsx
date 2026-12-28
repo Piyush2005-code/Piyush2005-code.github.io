@@ -1,5 +1,4 @@
 import React from 'react';
-import GithubChart from './GithubChart';
 
 const Skills = () => {
   return (
@@ -12,6 +11,7 @@ const Skills = () => {
       </div>
 
       <div className="skills-grid">
+        <div className="chip-stage" data-slot="chip" />
         {/* 1. Core CS — first, most prominent */}
         <div className="skill-card reveal">
           <div className="skill-icon">
@@ -20,7 +20,7 @@ const Skills = () => {
               <path d="M8 21h8M12 17v4" />
             </svg>
           </div>
-          <div className="skill-title">Systems & OS</div>
+          <h3 className="skill-title">Systems & OS</h3>
           <div className="skill-pills">
             <span className="skill-pill">C / C++</span><span className="skill-pill">Operating Systems</span><span
               className="skill-pill">Memory Management</span><span className="skill-pill">Scheduling</span><span
@@ -36,7 +36,7 @@ const Skills = () => {
               <polyline points="8 6 2 12 8 18" />
             </svg>
           </div>
-          <div className="skill-title">Programming & Algorithms</div>
+          <h3 className="skill-title">Programming & Algorithms</h3>
           <div className="skill-pills">
             <span className="skill-pill">Data Structures</span><span className="skill-pill">Algorithm Design</span><span
               className="skill-pill">Python</span><span className="skill-pill">TypeScript</span><span
@@ -51,7 +51,7 @@ const Skills = () => {
               <path d="M5 12H19M12 5l7 7-7 7" />
             </svg>
           </div>
-          <div className="skill-title">Backend & Infrastructure</div>
+          <h3 className="skill-title">Backend & Infrastructure</h3>
           <div className="skill-pills">
             <span className="skill-pill">Docker</span><span className="skill-pill">Kubernetes</span><span
               className="skill-pill">FastAPI</span><span className="skill-pill">PostgreSQL</span><span
@@ -67,7 +67,7 @@ const Skills = () => {
               <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83" />
             </svg>
           </div>
-          <div className="skill-title">Computer Architecture</div>
+          <h3 className="skill-title">Computer Architecture</h3>
           <div className="skill-pills">
             <span className="skill-pill">NVIDIA Hopper</span><span className="skill-pill">NEON SIMD</span><span
               className="skill-pill">Memory Hierarchy</span><span className="skill-pill">Kernel Fusion</span><span
@@ -83,7 +83,7 @@ const Skills = () => {
               <path d="M8 12h8M12 8v8" />
             </svg>
           </div>
-          <div className="skill-title">Robotics & Simulation</div>
+          <h3 className="skill-title">Robotics & Simulation</h3>
           <div className="skill-pills">
             <span className="skill-pill">Multi-rotor Dynamics</span><span className="skill-pill">CFD Simulations</span><span
               className="skill-pill">CAD Modeling</span><span className="skill-pill">ANSYS Fluent</span><span
@@ -98,7 +98,7 @@ const Skills = () => {
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
             </svg>
           </div>
-          <div className="skill-title">ML Infrastructure</div>
+          <h3 className="skill-title">ML Infrastructure</h3>
           <div className="skill-pills">
             <span className="skill-pill">ONNX Runtime</span><span className="skill-pill">vLLM</span><span
               className="skill-pill">PyTorch / CUDA</span><span className="skill-pill">RAG Pipelines</span><span
@@ -121,14 +121,6 @@ const Skills = () => {
           <span className="coursework-pill">Probability & Stochastic Processes</span>
           <span className="coursework-pill">Pattern Recognition & Machine Learning</span>
         </div>
-      </div>
-
-      <div className="github-activity reveal" style={{ marginTop: '2.5rem' }}>
-        <div className="gh-section-header">
-          <div className="section-label">Open Source Activity</div>
-          <h3 className="gh-section-title">Contribution <span className="grad">History</span></h3>
-        </div>
-        <GithubChart />
       </div>
 
     </div>
