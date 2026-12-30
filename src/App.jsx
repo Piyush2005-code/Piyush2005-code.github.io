@@ -24,6 +24,9 @@ function App() {
   useEffect(() => {
     // Initialize vanilla JS logic once all components mount
     initPortfolioScripts();
+    // Links from the blog, such as /#projects, arrive before the sections exist
+    const section = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (section) section.scrollIntoView({ behavior: 'instant' });
   }, []);
 
   return (
