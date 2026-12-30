@@ -90,7 +90,7 @@ body::before { display: none; }
 @media (max-width: 1100px) { .hero-scroll { display: none; } }
 @media (max-width: 900px) {
   #hero { align-items: flex-end; padding-top: 0; padding-bottom: 2.5rem; }
-  .hero-slot { left: -8%; right: -8%; top: 7svh; bottom: auto; height: 38svh; }
+  .hero-slot { left: -8%; right: -8%; top: 2svh; bottom: auto; height: 38svh; }
   #hero::after { content: ''; position: absolute; inset: 42% 0 0; z-index: 1; background: linear-gradient(transparent, rgba(5, 11, 24, 0.9) 30%, rgba(5, 11, 24, 0.9) 75%, transparent); pointer-events: none; }
   .hero-content { padding-top: 41svh; }
   .hero-tag { margin-bottom: 0.9rem; font-size: 0.7rem; letter-spacing: 0.04em; word-spacing: -0.35em; }

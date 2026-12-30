@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  at, box, rbox, cyl, turned, slab, stadium, hole, slot, tube, screws, trussPlate, blades, mirrorZ,
+  at, box, rbox, cyl, turned, slab, stadium, hole, slot, tube, screws, trussPlate, loft, blades, mirrorZ,
   part, setGrain, range, lerp, smooth, clamp01, V2, V3, TAU,
 } from './geometry';
 import { library } from './materials';
@@ -305,26 +305,78 @@ const mast = (M, line) => part('mast', M, line, () => [
   ['steel', [turned([[0.018, 0.09], [0.024, 0.09], [0.024, 0.07], [0.018, 0.07]], 14)]],
 ]);
 
+/**
+ * Landing leg: one carbon arch from the hip to the ground, slotted for weight, with a
+ * damper across the inside of the curve and a foot on a ball joint. Same frame as before:
+ * the hip pivot is the origin, x points outwards, and the sole sits on the floor.
+ */
+const ARCH = new THREE.CubicBezierCurve(V2(-0.02, 0), V2(0.6, -0.1), V2(0.92, -0.74), V2(1.02, -1.6));
+const archHalf = (t) => lerp(0.125, 0.046, t ** 0.85); // half depth of the leg
+const archWide = (t) => lerp(0.085, 0.042, t); // half width
+/** Point on the arch, `d` half depths towards the outside of the curve. */
+const onArch = (t, d) => {
+  const p = ARCH.getPoint(t);
+  const g = ARCH.getTangent(t);
+  const h = archHalf(t) * d;
+  return V2(p.x - g.y * h, p.y + g.x * h);
+};
 const leg = (M, line) => part('leg', M, line, () => {
-  const knee = V2(0.62, -0.62);
-  const a1 = Math.atan2(knee.y, knee.x);
-  const a2 = Math.atan2(-1.1, 0.36);
-  const segment = (len, w0, w1, cells, angle, x, y) => [
-    ...[0.078, -0.078].map((z) => at(at(trussPlate({
-      x0: 0, x1: len, cells, rim: 0.024, depth: 0.022, top: (t) => lerp(w0, w1, t / len), bottom: (t) => -lerp(w0, w1, t / len),
-    }), 0, 0, z), x, y, 0, 0, 0, angle)),
-    ...[1, -1].map((s) => {
-      const tilt = Math.atan2(w1 - w0, len) * s;
-      return at(at(rbox(len, 0.016, 0.16, len / 2, 0, 0, 0, 0, 0, 0.005), 0, (s * (w0 + w1)) / 2 - (Math.sin(tilt) * len) / 2, 0, 0, 0, tilt), x, y, 0, 0, 0, angle);
-    }),
-  ];
-  const pin = (x, y, r) => turned([[0, 0.105], [r * 0.7, 0.105], [r, 0.095], [r, -0.095], [r * 0.7, -0.105], [0, -0.105]], 24, x, y, 0, Math.PI / 2);
+  const edge = (d, from = 0, to = 1, n = 30) => range(n + 1, (i) => onArch(lerp(from, to, i / n), d));
+  const side = (s) => {
+    const shape = new THREE.Shape([...edge(1), ...edge(-1).reverse()]);
+    // Round-ended slots that shrink towards the foot
+    let t = 0.17;
+    range(7, (k) => {
+      const len = lerp(0.1, 0.066, k / 6);
+      const ends = (from, sign) => range(7, (i) => { const u = (i / 6) * Math.PI; return onArch(from + sign * Math.sin(u) * 0.016, Math.cos(u) * 0.56 * sign); });
+      shape.holes.push(new THREE.Path([...ends(t + 0.016, -1), ...ends(t + len - 0.016, 1)].reverse()));
+      t += len + 0.026;
+    });
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.016, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1 });
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i += 1) p.setZ(i, p.getZ(i) - 0.008 + s * (archWide(clamp01(-p.getY(i) / 1.6)) - 0.012));
+    return g;
+  };
+  // Carbon caps along the outer and inner edges close the box
+  const cap = (d, thick) => loft(range(31, (i) => {
+    const t = i / 30;
+    const w = archWide(t) + 0.006;
+    const lo = onArch(t, d);
+    const hi = onArch(t, d + (Math.sign(d) * thick) / archHalf(t));
+    const mid = lo.clone().lerp(hi, 0.55);
+    return [[lo.x, lo.y, -w], [mid.x, mid.y, -w], [hi.x, hi.y, -w * 0.72], [hi.x, hi.y, w * 0.72], [mid.x, mid.y, w], [lo.x, lo.y, w]];
+  }), 0.6);
+  const acrossZ = (pts, x, y, seg = 28) => turned(pts, seg, x, y, 0, Math.PI / 2);
+  const pin = (x, y, r, w) => acrossZ([[0, w], [r * 0.75, w], [r, w - 0.01], [r, 0.01 - w], [r * 0.75, -w], [0, -w]], x, y);
+
+  // Damper: body, spring and rod between a lug on the hip and one inside the arch
+  const p0 = V2(0.0, -0.2);
+  const p1 = onArch(0.6, -1.35);
+  const span = p0.distanceTo(p1);
+  const lean = Math.atan2(p1.y - p0.y, p1.x - p0.x) - Math.PI / 2;
+  const along = (g) => at(g, p0.x, p0.y, 0, 0, 0, lean);
+  const y = (k) => span * k;
+  const coil = tube(range(100, (i) => { const u = i / 99; const a = u * TAU * 9; return [Math.cos(a) * 0.047, lerp(y(0.4), y(0.84), u), Math.sin(a) * 0.047]; }), 0.0085, 200, 6);
+  const lug = onArch(0.6, -1.1);
+  const hip = (s) => {
+    const h = new THREE.Shape([V2(-0.17, 0.09), V2(0.15, 0.09), V2(0.15, 0.0), V2(0.09, -0.1), V2(0.05, -0.23), V2(0.0, -0.255), V2(-0.05, -0.23), V2(-0.17, -0.02)]);
+    h.holes.push(hole(-0.085, 0.02, 0.026));
+    return at(new THREE.ExtrudeGeometry(h, { depth: 0.022, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2 }), 0, 0, s * 0.112 - 0.011);
+  };
+  const FOOT = V2(1.02, -1.75);
   return [
-    ['nylon', [...segment(0.88, 0.13, 0.1, 6, a1, 0, 0), ...segment(1.12, 0.1, 0.042, 8, a2, knee.x, knee.y)], true],
-    ['nylon', [rbox(0.34, 0.07, 0.34, -0.02, 0.06, 0, 0, 0, 0, 0.02), rbox(0.1, 0.2, 0.175, knee.x, knee.y, 0, 0, 0, a2 + 0.45, 0.03)]],
-    ['steel', [pin(0.03, 0, 0.035), pin(knee.x, knee.y, 0.032)]],
-    ['dark', [pin(0.03, 0, 0.016), pin(knee.x, knee.y, 0.014)].map((g) => g.scale(1, 1, 1.02))],
-    ['rubber', [rbox(0.16, 0.06, 0.2, knee.x + 0.365, knee.y - 1.11, 0, 0, 0, 0.0, 0.028)]],
+    ['nylon', [side(1), side(-1)]],
+    ['weave', [cap(1, 0.018), cap(-1, 0.014)]],
+    ['gunmetal', [hip(1), hip(-1), rbox(0.36, 0.05, 0.3, -0.01, 0.088, 0, 0, 0, 0, 0.018), acrossZ([[0, 0.03], [0.04, 0.03], [0.04, -0.03], [0, -0.03]], lug.x, lug.y),
+      along(turned([[0, y(0.07)], [0.03, y(0.07)], [0.034, y(0.1)], [0.034, y(0.56)], [0.03, y(0.58)], [0, y(0.58)]], 24)),
+      ...[0.385, 0.845].map((k) => along(turned([[0, y(k) - 0.011], [0.058, y(k) - 0.011], [0.062, y(k)], [0.058, y(k) + 0.011], [0, y(k) + 0.011]], 28)))]],
+    ['orange', [coil].map(along)],
+    ['steel', [pin(0.045, 0, 0.036, 0.142), pin(p0.x, p0.y, 0.022, 0.14), pin(p1.x, p1.y, 0.018, 0.06), along(cyl(0.016, 0.016, y(0.44), 16, 0, y(0.77), 0)), new THREE.SphereGeometry(0.044, 20, 14).translate(FOOT.x, FOOT.y + 0.115, 0)]],
+    ['dark', [pin(0.045, 0, 0.017, 0.144)]],
+    ['alu', [acrossZ([[0.045, 0.104], [0.06, 0.104], [0.06, 0.092], [0.045, 0.092]], 0.045, 0),
+      turned([[0, 0.2], [0.034, 0.2], [0.052, 0.185], [0.056, 0.13], [0.046, 0.12], [0, 0.12]], 28, FOOT.x, FOOT.y, 0),
+      turned([[0, 0.092], [0.05, 0.094], [0.066, 0.086], [0.13, 0.052], [0.142, 0.04], [0.142, 0.03], [0, 0.03]], 40, FOOT.x, FOOT.y, 0)]],
+    ['rubber', [turned([[0, 0.034], [0.15, 0.034], [0.158, 0.026], [0.156, 0.01], [0.144, 0], [0, 0]], 40, FOOT.x, FOOT.y, 0)]],
   ];
 });
 
